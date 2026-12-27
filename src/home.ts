@@ -9,7 +9,7 @@ import { importDialog, openAnyFile, openFile, openFromDriveUi } from './files';
 import { MEE_APPS, MAKER } from './apps';
 import { accountButton } from './account/ui';
 
-export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpen: () => void): { show: () => void; hide: () => void } {
+export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpen: () => void): { show: () => void; hide: () => void; readonly shown: boolean } {
   const root = h('div.app.home');
   const open = (d: Parameters<typeof openDeck>[0]) => { openDeck(d); onOpen(); };
   const recents = h('div.rgrid');
@@ -48,5 +48,5 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     ),
     h('footer.foot', h('div.wrap', h('div.fapps', h('b', 'More MeeBuilds Applications'), ...MEE_APPS.filter((a) => a.id !== 'meeslide').map((a) => h('a', { href: a.url, rel: 'noopener' }, h('b', a.name), h('small', a.blurb)))), h('p.hint', `Made by `, h('a', { href: MAKER.url, rel: 'noopener' }, MAKER.name), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: 'mailto:meeslide@meeket.in' }, 'meeslide@meeket.in'), ' · ', h('a', { href: 'https://meeket.in', rel: 'noopener' }, 'meeket.in'))));
   host.append(root);
-  return { show() { root.hidden = false; void drawRecents(); window.scrollTo(0, 0); }, hide() { root.hidden = true; } };
+  return { get shown() { return !root.hidden; }, show() { root.hidden = false; void drawRecents(); window.scrollTo(0, 0); }, hide() { root.hidden = true; } };
 }

@@ -13,7 +13,7 @@ import { h, ic, toast } from './dom';
 import { createHome } from './home';
 import { createEditor } from './editor';
 import { startAnalytics } from './account/account';
-import { openDeck, loadDeck, S } from './store';
+import { openDeck, loadDeck, S, on } from './store';
 import { openFromDrive } from './drive';
 
 const KEY = 'meeslide.theme';
@@ -32,6 +32,8 @@ let ed: ReturnType<typeof createEditor> | null = null;
 const home = createHome(app, themeBtn, () => enter());
 function enter() { home.hide(); if (!ed) ed = createEditor(app, () => { ed?.hide(); home.show(); }, themeBtn); ed.show(); }
 home.show();
+// any file opened while the start screen is showing (Import, Drive, drop) takes you into the editor
+on('deck', () => { if (home.shown) enter(); });
 startAnalytics();
 
 // splash

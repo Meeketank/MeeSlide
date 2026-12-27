@@ -151,10 +151,13 @@ function phOf(c: Ctx, ph: Element | null) {
   const find = (root: Element | null) => { if (!root) return null; for (const sp of kids(kid(root, 'cSld', 'spTree'), 'sp')) { const p = kid(sp, 'nvSpPr', 'nvPr', 'ph'); if (!p) continue; if ((idx && attr(p, 'idx') === idx) || (attr(p, 'type') ?? 'body') === type || (type === 'ctrTitle' && attr(p, 'type') === 'title')) return sp; } return null; };
   return find(c.layoutPh) ?? find(c.masterPh);
 }
+/** The master's matching placeholder, used when the layout's one has no position of its own. */
+const phMaster = (c: Ctx, ph: Element) => { const save = c.layoutPh; c.layoutPh = null as never; try { return phOf(c, ph); } finally { c.layoutPh = save; } };
 async function spToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
   const nv = kid(n, 'nvSpPr') ?? kid(n, 'nvCxnSpPr'), cnv = kid(nv, 'cNvPr'), ph = kid(nv, 'nvPr', 'ph'), sp = kid(n, 'spPr');
   let box = xfrmOf(sp, grp, c); const inherit = ph ? phOf(c, ph) : null;
   if (!box && inherit) box = xfrmOf(kid(inherit, 'spPr'), { ox: 0, oy: 0, sx: 1, sy: 1 }, c);
+  if (!box && ph) { const m = phMaster(c, ph); if (m) box = xfrmOf(kid(m, 'spPr'), { ox: 0, oy: 0, sx: 1, sy: 1 }, c); }
   if (!box) return;
   const type = attr(ph, 'type') ?? '';
   if (/^(sldNum|dt|ftr|hdr)$/.test(type)) return;
