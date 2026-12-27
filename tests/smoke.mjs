@@ -1,0 +1,10 @@
+import { chromium } from '/opt/node-tools/node_modules/playwright/index.mjs';
+const out = process.argv[2] || '/tmp/shots';
+import fs from 'fs'; fs.mkdirSync(out, { recursive: true });
+const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
+await p.goto('http://localhost:4173/'); await p.waitForTimeout(1800);
+await p.screenshot({ path: out + '/1-home.png' });
+await p.click('text=New presentation'); await p.waitForTimeout(800);
+await p.screenshot({ path: out + '/2-editor.png' });
+console.log(errs.join('\n') || 'no errors'); await b.close();

@@ -1,0 +1,58 @@
+// Google Drive for MeeSlide. Files are saved as "<title>.meeslide" with a private tag (appProperties app=meeslide),
+// and MeeSlide only ever lists files that carry that tag. Drive access is the narrow drive.file permission shared by
+// MeeBuilds, so MeeSlide can only touch files that MeeBuilds Applications created, never the rest of your Drive.
+import { MEEFORMS_API, getState, idToken } from './account/account';
+import { exportMeeSlide, importMeeSlide } from './io/meeslide';
+import type { Deck } from './model';
+
+const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
+const MIME = 'application/x-meeslide';
+export class DriveNeedsLink extends Error { constructor(public url: string) { super('Drive needs to be allowed once.'); } }
+export class DriveSignIn extends Error { constructor() { super('Sign in to MeeBuilds first.'); } }
+
+let tok: { t: string; exp: number } | null = null;
+async function post(path: string, body: unknown) {
+  const r = await fetch(`${MEEFORMS_API}/api/meegroup/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit' });
+  return { ok: r.ok, status: r.status, j: (await r.json().catch(() => ({}))) as { token?: string; expiresIn?: number; needsLink?: boolean; url?: string; error?: string } };
+}
+async function token(force = false): Promise<string> {
+  if (!force && tok && tok.exp > Date.now() + 60_000) return tok.t;
+  if (!getState().user) throw new DriveSignIn();
+  const id = await idToken(); if (!id) throw new DriveSignIn();
+  let r; try { r = await post('drive-token', { idToken: id }); } catch { throw new Error("Couldn't reach MeeBuilds. Check your connection."); }
+  if (r.ok && r.j.token) { tok = { t: r.j.token, exp: Date.now() + Math.min(r.j.expiresIn ?? 3000, 3000) * 1000 }; return tok.t; }
+  if (r.status === 409 || r.j.needsLink) {
+    const ret = location.href.replace(/([?&])drive=[a-z]+&?/, '$1').replace(/[?&]$/, '');
+    const l = await post('drive-link', { idToken: id, ret }).catch(() => null);
+    if (l?.ok && l.j.url && /^https:\/\//i.test(l.j.url)) throw new DriveNeedsLink(l.j.url);
+  }
+  throw new Error(r.j.error || `MeeBuilds could not reach Google Drive (error ${r.status}).`);
+}
+async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const t = await token();
+  const r = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${t}` } });
+  if (r.status === 401 && retry) { tok = null; await token(true); return call(url, init, false); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: { message?: string } }; throw new Error(j.error?.message || `Google Drive said no (error ${r.status}).`); }
+  return r;
+}
+export interface DriveFile { id: string; name: string; modifiedTime: string; size?: string }
+export async function listDrive(): Promise<DriveFile[]> {
+  const q = encodeURIComponent("appProperties has { key='app' and value='meeslide' } and trashed=false");
+  const r = await call(`${API}/files?q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime%20desc&pageSize=100&spaces=drive`);
+  return ((await r.json()) as { files: DriveFile[] }).files;
+}
+export async function saveToDrive(deck: Deck): Promise<string> {
+  const blob = await exportMeeSlide(deck); const name = `${deck.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled deck'}.meeslide`;
+  const meta = { name, mimeType: MIME, appProperties: { app: 'meeslide', deck: deck.id }, description: 'A MeeSlide presentation. Open it at meeslide.meeket.in.' };
+  const b = '----meeslide' + Math.random().toString(36).slice(2);
+  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(deck.drive?.id ? { name: meta.name, appProperties: meta.appProperties } : meta)}\r\n--${b}\r\nContent-Type: ${MIME}\r\n\r\n`, blob, `\r\n--${b}--`]);
+  const headers = { 'Content-Type': `multipart/related; boundary=${b}` };
+  const send = (id?: string) => call(id ? `${UP}/files/${id}?uploadType=multipart&fields=id` : `${UP}/files?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', headers, body });
+  let r: Response;
+  try { r = await send(deck.drive?.id); } catch (e) { if (deck.drive?.id && /not found|404/i.test((e as Error).message)) { deck.drive = null; r = await send(); } else throw e; }
+  const id = ((await r.json()) as { id: string }).id; deck.drive = { id }; return id;
+}
+export async function openFromDrive(id: string): Promise<Deck> {
+  const r = await call(`${API}/files/${id}?alt=media`); const d = await importMeeSlide(await r.arrayBuffer()); d.drive = { id }; return d;
+}
+export async function deleteFromDrive(id: string) { await call(`${API}/files/${id}`, { method: 'DELETE' }); }

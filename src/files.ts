@@ -1,0 +1,102 @@
+// Opening, importing, exporting and saving to Google Drive, with progress and plain-English errors.
+import { h, ic, toast } from './dom';
+import { S, openDeck, commit, saveNow } from './store';
+import { modal } from './ui';
+import { exportMeeSlide, importMeeSlide } from './io/meeslide';
+import { exportPptx } from './io/pptx-export';
+import { importPptx } from './io/pptx-import';
+import { exportPdf } from './io/pdf';
+import { deckFromCsv, deckFromImages, deckFromPdf, deckFromText, exportHtml, exportMarkdown, exportPngs, exportText } from './io/misc';
+import { DriveNeedsLink, DriveSignIn, deleteFromDrive, listDrive, openFromDrive, saveToDrive } from './drive';
+import { getState } from './account/account';
+import { openSignIn } from './account/ui';
+import type { Deck } from './model';
+
+export function download(blob: Blob, name: string) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+const safe = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'presentation';
+
+/** A small progress dialog around a long task. */
+export async function busy<T>(label: string, run: (set: (txt: string) => void) => Promise<T>): Promise<T | undefined> {
+  const txt = h('p', label), close = modal(label, h('div.busy', h('div.spin'), txt), { onClose: () => undefined });
+  try { return await run((t) => { txt.textContent = t; }); }
+  catch (e) { toast((e as Error).message || 'Something went wrong.', 'err'); return undefined; }
+  finally { close(); }
+}
+
+export async function saveDeckFile() { const blob = await exportMeeSlide(S.deck); download(blob, `${safe(S.deck.title)}.meeslide`); toast('Saved a copy. It opens in MeeSlide on any device.'); }
+
+export type ExportKind = 'pptx' | 'pdf' | 'png' | 'pngs' | 'html' | 'md' | 'txt';
+export async function exportAs(kind: ExportKind) {
+  const d = S.deck, base = safe(d.title);
+  await busy('Preparing your download…', async (say) => {
+    if (kind === 'pptx') { const b = await exportPptx(d, (i) => say(`Slide ${i} of ${d.slides.length}…`)); download(b, `${base}.pptx`); toast('PowerPoint file ready. Animations are not included; transitions are.'); }
+    else if (kind === 'pdf') { const b = await exportPdf(d, (i) => say(`Drawing slide ${i}…`)); download(b, `${base}.pdf`); }
+    else if (kind === 'png' || kind === 'pngs') { const r = await exportPngs(d, kind === 'png' ? 'current' : 'all', S.cur, (i) => say(`Drawing slide ${i}…`)); download(r.blob, r.name); }
+    else if (kind === 'html') { download(await exportHtml(d), `${base}.html`); toast('One file. Open it in any browser to present.'); }
+    else if (kind === 'md') download(new Blob([exportMarkdown(d)], { type: 'text/markdown' }), `${base}.md`);
+    else download(new Blob([exportText(d)], { type: 'text/plain' }), `${base}.txt`);
+  });
+}
+
+const warnDialog = (warnings: string[]) => { if (warnings.length) modal('Brought over, with notes', h('div', h('p', 'Your slides are open. A few things need a look:'), h('ul', ...warnings.map((w) => h('li', w))))); };
+
+export async function openFile(f: File, into?: 'new' | 'add'): Promise<void> {
+  const n = f.name.toLowerCase();
+  const buf = () => f.arrayBuffer();
+  await busy(`Opening ${f.name}…`, async (say) => {
+    let d: Deck | undefined; let warnings: string[] = [];
+    if (n.endsWith('.meeslide')) d = await importMeeSlide(await buf());
+    else if (n.endsWith('.pptx') || n.endsWith('.ppsx') || n.endsWith('.potx')) { const r = await importPptx(await buf(), f.name); d = r.deck; warnings = r.warnings; }
+    else if (n.endsWith('.ppt')) throw new Error('Old .ppt files are not supported. In PowerPoint or Google Slides choose Save As or Download as .pptx, then open that.');
+    else if (n.endsWith('.key')) throw new Error('Keynote files cannot be read directly. In Keynote choose File, Export To, PowerPoint, then open the .pptx.');
+    else if (n.endsWith('.pdf')) d = await deckFromPdf(await buf(), f.name, (i, t) => say(`Reading page ${i} of ${t}…`));
+    else if (/\.(csv|tsv)$/.test(n)) d = deckFromCsv(await f.text(), f.name);
+    else if (/\.(md|markdown|txt)$/.test(n)) d = deckFromText(await f.text(), f.name);
+    else if (/\.json$/.test(n)) { const j = JSON.parse(await f.text()) as Deck; if (j.v !== 1 || !Array.isArray(j.slides)) throw new Error('That JSON is not a MeeSlide deck.'); d = j; }
+    else if (f.type.startsWith('image/')) d = await deckFromImages([f]);
+    else throw new Error('MeeSlide opens .meeslide, .pptx, .pdf, .md, .txt, .csv and pictures.');
+    if (into === 'add' && S.deck && d) { S.deck.slides.push(...d.slides); S.cur = S.deck.slides.length - d.slides.length; commit(); toast(`${d.slides.length} slides added.`); }
+    else if (d) { openDeck(d); void saveNow(); }
+    warnDialog(warnings);
+  });
+}
+export function pickFiles(accept: string, multiple = false): Promise<File[]> {
+  return new Promise((res) => { const i = h('input', { type: 'file', accept, multiple, hidden: true }); i.onchange = () => res([...(i.files ?? [])]); i.addEventListener('cancel', () => res([])); document.body.append(i); i.click(); setTimeout(() => i.remove(), 60_000); });
+}
+export async function openAnyFile() { const fs = await pickFiles('.meeslide,.pptx,.ppsx,.pdf,.csv,.tsv,.md,.txt,.json,image/*', true); if (!fs.length) return; if (fs.length > 1 && fs.every((f) => f.type.startsWith('image/'))) { await busy('Making slides from pictures…', async () => { openDeck(await deckFromImages(fs)); }); return; } await openFile(fs[0]!); }
+
+export function importDialog() {
+  const card = (icon: string, title: string, sub: string, f: () => void) => h('button.stc', { onclick: () => { close(); f(); } }, ic(icon, 22), h('b', title), h('small', sub));
+  const close = modal('Import', h('div.stgrid',
+    card('film', 'PowerPoint (.pptx)', 'Keeps text, shapes, pictures, tables, notes, transitions and main animations', async () => { const f = await pickFiles('.pptx,.ppsx,.potx'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('cloud', 'Google Slides', 'In Slides: File, Download, Microsoft PowerPoint (.pptx). Then pick the file here.', async () => { const f = await pickFiles('.pptx'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('file', 'PDF', 'Each page becomes a slide picture (exact look)', async () => { const f = await pickFiles('.pdf'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('image', 'Pictures', 'One slide per picture, a quick photo dump', async () => { const f = await pickFiles('image/*', true); if (f.length) await busy('Making slides…', async () => { const d = await deckFromImages(f, S.deck ? { w: S.deck.w, h: S.deck.h } : undefined); if (S.deck) { S.deck.slides.push(...d.slides); S.cur = S.deck.slides.length - d.slides.length; commit(); } else openDeck(d); }); }),
+    card('note', 'Outline or Markdown', 'Headings become slides, lists become points', async () => { const f = await pickFiles('.md,.txt,.markdown'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('table', 'Spreadsheet (CSV)', 'A chart slide and a table slide from your data', async () => { const f = await pickFiles('.csv,.tsv'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('cloud', 'Google Drive', 'Open a .meeslide you saved from MeeSlide', () => void openFromDriveUi()),
+    card('file', 'MeeSlide file', 'A .meeslide or .json made by MeeSlide', async () => { const f = await pickFiles('.meeslide,.json'); if (f[0]) await openFile(f[0]); })), { wide: true });
+}
+
+// ---- Google Drive ------------------------------------------------------------------------------
+function driveFail(e: unknown) {
+  if (e instanceof DriveNeedsLink) { modal('Allow Google Drive once', h('div', h('p', 'MeeSlide saves to your own Google Drive using the same one-time permission as the other MeeBuilds Applications. It can only see files that MeeBuilds Applications created, never the rest of your Drive.'), h('button.btn.pri.big', { onclick: () => location.assign(e.url) }, 'Allow Google Drive'))); return; }
+  if (e instanceof DriveSignIn) { toast('Sign in to MeeBuilds to use Google Drive.', 'err'); openSignIn(); return; }
+  toast((e as Error).message, 'err');
+}
+export async function saveToDriveUi() {
+  if (!getState().user) { toast('Sign in to MeeBuilds to save to Google Drive.', 'err'); openSignIn(); return; }
+  await busy('Saving to Google Drive…', async () => { try { await saveToDrive(S.deck); await saveNow(); toast('Saved to your Google Drive as ' + S.deck.title + '.meeslide'); } catch (e) { driveFail(e); } });
+}
+export async function openFromDriveUi() {
+  if (!getState().user) { toast('Sign in to MeeBuilds to use Google Drive.', 'err'); openSignIn(); return; }
+  let files; try { files = await busy('Looking in your Drive…', () => listDrive()); } catch (e) { driveFail(e); return; }
+  if (!files) return;
+  const list = h('div.dlist', ...(files.length ? files : []).map((f) => h('div.drow', h('button.dopen', { onclick: async () => { close(); await busy('Opening from Drive…', async () => { try { openDeck(await openFromDrive(f.id)); } catch (e) { driveFail(e); } }); } }, ic('file', 18), h('b', f.name.replace(/\.meeslide$/, '')), h('small', new Date(f.modifiedTime).toLocaleString())),
+    h('button.ib', { title: 'Delete from Drive', 'aria-label': 'Delete from Drive', onclick: async (ev: Event) => { if (!confirm(`Delete ${f.name} from your Google Drive?`)) return; try { await deleteFromDrive(f.id); (ev.currentTarget as HTMLElement).closest('.drow')?.remove(); } catch (e) { driveFail(e); } } }, ic('trash', 16)))));
+  if (!files.length) list.append(h('p.hint', 'Nothing saved yet. Use File, Save to Google Drive.'));
+  const close = modal('Your MeeSlide files on Google Drive', list);
+}

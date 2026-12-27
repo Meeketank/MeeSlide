@@ -1,0 +1,128 @@
+// Things the toolbar, keyboard and inspector do to the selection.
+import type { El, Para, Run } from './model';
+import { MEDIA, addMedia, clone, newEl, para, paras, uid } from './model';
+import { S, commit, select } from './store';
+import { defaultChart } from './charts';
+import { LAYOUTS, heading } from './layouts';
+import { fxById, newAnim } from './anim';
+
+export function addElement(e: El, at?: { x: number; y: number }) {
+  const d = S.deck;
+  e.x = at ? at.x - e.w / 2 : Math.round((d.w - e.w) / 2 + ((S.slide.els.length % 5) - 2) * 18);
+  e.y = at ? at.y - e.h / 2 : Math.round((d.h - e.h) / 2 + ((S.slide.els.length % 5) - 2) * 18);
+  S.slide.els.push(e); select([e.id]); commit(); return e;
+}
+export const addText = (t = 'Type something', o: Partial<El> = {}) => addElement(newEl('text', { w: 480, h: 90, paras: paras(t), font: 'body', size: 40, color: 'th:text', va: 't', auto: true, ...o }));
+export function addHeading(t = 'A new headline') { return addElement(newEl('text', { ...(heading(t, S.deck) as El), id: uid() })); }
+export const addShape = (shape: El['shape'], o: Partial<El> = {}) => {
+  const line = shape === 'line' || shape === 'arrowline' || shape === 'squiggle';
+  return addElement(newEl('shape', { shape, w: line ? 360 : 260, h: line ? 40 : 260, fill: line ? null : 'th:a1', stroke: line ? { c: 'th:a1', w: 6 } : null, color: '#ffffff', font: 'body', size: 36, ...o }));
+};
+export const addIllustration = (id: string, loop: string) => addElement(newEl('ill', { ill: id, w: 260, h: 260, c1: 'th:a1', c2: 'th:a2', c3: 'th:a3', loop }));
+export const addEmoji = (ch: string) => addElement(newEl('text', { w: 180, h: 180, paras: [para(ch, { al: 'c' })], size: 130, va: 'm', font: 'body', name: 'Sticker' }));
+export const addChart = (kind = 'bar') => addElement(newEl('chart', { w: 720, h: 420, chart: defaultChart(kind as never), font: 'body', color: 'th:text', name: 'Chart' }));
+export const addTable = (rows = 4, cols = 3) => addElement(newEl('table', { w: 760, h: 60 * rows, font: 'body', color: 'th:text', name: 'Table', table: { rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (r === 0 ? `Heading ${c + 1}` : ''))), hdr: true, band: true, hc: 'th:a1', hf: '#ffffff', bc: 'th:card', bf: 'th:text', line: 'th:mute', size: 24 } }));
+export const addEmbed = (url: string) => addElement(newEl('embed', { w: 640, h: 360, url, name: 'Web page' }));
+
+/** Reads a picture, shrinks big photos, stores it and returns its media reference. */
+export async function readImage(file: Blob, max = 2000): Promise<{ src: string; w: number; h: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file is not a picture the browser can open.')); i.src = url; });
+    let { naturalWidth: w, naturalHeight: h } = img;
+    if (!w || !h) { w = 800; h = 600; }
+    const k = Math.min(1, max / Math.max(w, h));
+    if (k === 1 && (file.type === 'image/svg+xml' || file.type === 'image/gif' || file.size < 400_000)) {
+      const data = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(file); });
+      return { src: addMedia(data), w, h };
+    }
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    const png = file.type === 'image/png' || file.type === 'image/webp';
+    return { src: addMedia(c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.9)), w: c.width, h: c.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+export async function addImageFile(file: Blob, at?: { x: number; y: number }) {
+  const r = await readImage(file); const k = Math.min(1, (S.deck.w * 0.6) / r.w, (S.deck.h * 0.7) / r.h);
+  return addElement(newEl('image', { src: r.src, w: Math.round(r.w * k), h: Math.round(r.h * k), fit: 'cover', name: 'Picture' }), at);
+}
+export async function setBackgroundImage(file: Blob) { const r = await readImage(file); S.slide.bg = { ...S.slide.bg, img: r.src, own: true }; commit(); }
+
+export function deleteSelection() {
+  const ids = new Set(S.sel); if (!ids.size) return;
+  S.slide.els = S.slide.els.filter((e) => !ids.has(e.id) || e.lock); S.slide.anims = S.slide.anims.filter((a) => !ids.has(a.el)); select([]); commit();
+}
+export function copySelection() { S.clip = S.els().map((e) => clone(e)); }
+export function pasteClip(offset = 24) {
+  if (!S.clip.length) return false;
+  const made = S.clip.map((e) => { const c = clone(e); c.id = uid(); c.x += offset; c.y += offset; delete c.mk; return c; });
+  S.clip = S.clip.map((e) => ({ ...e, x: e.x + offset, y: e.y + offset }));
+  S.slide.els.push(...made); select(made.map((e) => e.id)); commit(); return true;
+}
+export function duplicateSelection() { const keep = S.clip; copySelection(); pasteClip(); S.clip = keep; }
+export function cutSelection() { copySelection(); deleteSelection(); }
+
+export type Z = 'front' | 'back' | 'forward' | 'backward';
+export function reorder(z: Z) {
+  const ids = new Set(S.sel), a = S.slide.els; if (!ids.size) return;
+  const sel = a.filter((e) => ids.has(e.id)), rest = a.filter((e) => !ids.has(e.id));
+  if (z === 'front') S.slide.els = [...rest, ...sel]; else if (z === 'back') S.slide.els = [...sel, ...rest];
+  else {
+    const arr = [...a]; const idx = arr.map((e, i) => (ids.has(e.id) ? i : -1)).filter((i) => i >= 0);
+    if (z === 'forward') for (const i of idx.reverse()) { if (i < arr.length - 1 && !ids.has(arr[i + 1]!.id)) [arr[i], arr[i + 1]] = [arr[i + 1]!, arr[i]!]; }
+    else for (const i of idx) { if (i > 0 && !ids.has(arr[i - 1]!.id)) [arr[i], arr[i - 1]] = [arr[i - 1]!, arr[i]!]; }
+    S.slide.els = arr;
+  }
+  commit();
+}
+export type Al = 'l' | 'c' | 'r' | 't' | 'm' | 'b';
+export function align(how: Al) {
+  const els = S.els(); if (!els.length) return;
+  const box = els.length === 1 ? { l: 0, t: 0, r: S.deck.w, b: S.deck.h } : { l: Math.min(...els.map((e) => e.x)), t: Math.min(...els.map((e) => e.y)), r: Math.max(...els.map((e) => e.x + e.w)), b: Math.max(...els.map((e) => e.y + e.h)) };
+  for (const e of els) {
+    if (how === 'l') e.x = box.l; else if (how === 'r') e.x = box.r - e.w; else if (how === 'c') e.x = (box.l + box.r) / 2 - e.w / 2;
+    else if (how === 't') e.y = box.t; else if (how === 'b') e.y = box.b - e.h; else e.y = (box.t + box.b) / 2 - e.h / 2;
+  }
+  commit();
+}
+export function distribute(axis: 'h' | 'v') {
+  const els = [...S.els()].sort((a, b) => (axis === 'h' ? a.x - b.x : a.y - b.y)); if (els.length < 3) return;
+  const first = els[0]!, last = els[els.length - 1]!;
+  if (axis === 'h') { const total = last.x + last.w - first.x - els.reduce((a, e) => a + e.w, 0), gap = total / (els.length - 1); let x = first.x; els.forEach((e) => { e.x = x; x += e.w + gap; }); }
+  else { const total = last.y + last.h - first.y - els.reduce((a, e) => a + e.h, 0), gap = total / (els.length - 1); let y = first.y; els.forEach((e) => { e.y = y; y += e.h + gap; }); }
+  commit();
+}
+export function matchSize(dim: 'w' | 'h' | 'both') { const els = S.els(); if (els.length < 2) return; const f = els[0]!; els.forEach((e) => { if (dim !== 'h') e.w = f.w; if (dim !== 'w') e.h = f.h; }); commit(); }
+export function flip(axis: 'x' | 'y') { S.els().forEach((e) => { if (axis === 'x') e.fx = !e.fx; else e.fy = !e.fy; }); commit(); }
+
+/** Patch one or more properties on every selected element. A key merges rapid edits into one undo step. */
+export function setProps(p: Partial<El>, key = '') { S.els().forEach((e) => Object.assign(e, clone(p))); commit(key || Object.keys(p).join(',')); }
+
+// ---- text formatting on the whole element (when not editing a selection) ----------------
+export const allRuns = (e: El): Run[] => (e.paras ?? []).flatMap((p) => p.runs);
+export function toggleRun(key: 'b' | 'i' | 'u' | 's') {
+  const els = S.els().filter((e) => e.paras); if (!els.length) return;
+  const on = !els.every((e) => allRuns(e).every((r) => r[key]));
+  els.forEach((e) => allRuns(e).forEach((r) => { if (on) r[key] = true; else delete r[key]; }));
+  commit('run' + key);
+}
+export function setParaProps(p: Partial<Para>) { S.els().forEach((e) => { if (!e.paras) e.paras = [para('')]; e.paras.forEach((x) => Object.assign(x, p)); }); commit('para'); }
+export function clearRunColors() { S.els().forEach((e) => allRuns(e).forEach((r) => { delete r.c; delete r.hl; })); commit(); }
+
+// ---- animation helpers ----------------------------------------------------------------
+export function addAnim(fx: string) {
+  const f = fxById(fx); if (!f) return;
+  const ids = S.sel.length ? S.sel : []; if (!ids.length) return;
+  ids.forEach((id, i) => { const a = newAnim(id, fx); if (i > 0) a.trig = 'with'; S.slide.anims.push(a); });
+  commit();
+}
+export function applyLayout(id: string) {
+  const l = LAYOUTS.find((x) => x.id === id); if (!l) return;
+  const s = S.slide;
+  const fresh = l.build(S.deck);
+  // keep what the person typed: reuse text from the old slide by element name
+  for (const n of fresh) { const old = s.els.find((e) => e.k === n.k && e.name && e.name === n.name); if (old?.paras && n.paras && old.paras.some((p) => p.runs.some((r) => r.t))) n.paras = old.paras; }
+  const keep = s.els.filter((e) => e.k === 'image' || (e.k === 'chart') || (e.k === 'table'));
+  s.els = [...fresh.map((e) => ({ ...e, id: uid() })), ...keep]; s.anims = []; s.layout = id; select([]); commit();
+}
+export { MEDIA };

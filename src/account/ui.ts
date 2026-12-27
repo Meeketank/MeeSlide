@@ -1,0 +1,55 @@
+import { h, ic, toast } from '../dom';
+import { modal } from '../ui';
+import { BANNED_MESSAGE, deleteAccount, getState, preload, restore, saveProfile, signIn, signOut, subscribe, type Account } from './account';
+
+const initial = (a: Account) => (a.name || a.email || '?').trim().charAt(0).toUpperCase();
+const avatar = (a: Account, size = 30) => a.picture ? h('img.avatar', { src: a.picture, alt: '', width: size, height: size, referrerPolicy: 'no-referrer' }) : h('span.avatar.ph', { style: { width: size + 'px', height: size + 'px' } }, initial(a));
+const field = (label: string, input: HTMLInputElement) => h('label.afield', h('span', label), input);
+
+export function openAccount() {
+  const s = getState();
+  if (s.banned) { modal('Account banned', h('p', BANNED_MESSAGE)); return; }
+  if (!s.user) return openSignIn();
+  const u = s.user;
+  const name = h('input', { type: 'text', value: u.name, autocomplete: 'name', maxLength: 80 }), email = h('input', { type: 'email', value: u.email, disabled: true });
+  const phone = h('input', { type: 'tel', value: u.phone, placeholder: '+91 98765 43210', autocomplete: 'tel', maxLength: 24 });
+  const org = h('input', { type: 'text', value: u.organization, maxLength: 80 }), job = h('input', { type: 'text', value: u.jobTitle, maxLength: 80 });
+  const msg = h('p.amsg', { role: 'status' });
+  const save = h('button.btn.pri', { onclick: async () => {
+    const p = phone.value.trim();
+    if (p && !/^\+?[\d\s()-]{6,24}$/.test(p)) { msg.textContent = 'Enter a phone number with digits only, for example +91 98765 43210.'; msg.className = 'amsg err'; return; }
+    save.disabled = true; msg.textContent = 'Saving...'; msg.className = 'amsg';
+    const err = await saveProfile({ name: name.value.trim(), phone: p, organization: org.value.trim(), jobTitle: job.value.trim() });
+    save.disabled = false; if (err) { msg.textContent = err; msg.className = 'amsg err'; } else { msg.textContent = ''; toast('Your MeeBuilds profile is saved.'); close(); }
+  } }, 'Save');
+  const del = h('button.btn.danger', { onclick: async () => { if (!confirm(`Delete the MeeBuilds account ${u.email} everywhere? This cannot be undone.`)) return; del.disabled = true; const err = await deleteAccount(); del.disabled = false; if (err) toast(err, 'err'); else { close(); toast('Your MeeBuilds account was deleted.'); } } }, 'Delete account');
+  const close = modal(s.needsProfile ? 'Welcome to MeeBuilds' : 'Your MeeBuilds account', h('div.abody',
+    h('div.ahead', avatar(u, 56), h('div.aident', h('strong', u.name || u.email), h('span', u.email))),
+    h('p.hint', s.needsProfile ? 'Add a few details now or later. They are shared with every MeeBuilds Application, so you only enter them once.' : 'Shared with MeeBI, MeeForms, MeeSite and the other MeeBuilds Applications.'),
+    s.profileDown ? h('p.amsg.err', "Your saved details can't be reached right now. You are signed in, but changes may not save.") : null,
+    h('div.afields', field('Name', name), field('Email', email), field('Phone (optional)', phone), field('Organisation (optional)', org), field('Role (optional)', job)), msg,
+    h('div.dfoot', h('button.btn', { onclick: async () => { await signOut(); close(); toast('Signed out.'); } }, 'Sign out'), save),
+    h('details.adanger', h('summary', 'Delete my MeeBuilds account'), h('p.hint', 'This deletes your account and profile in every MeeBuilds Application, not only MeeSlide. Files you saved to your own Google Drive stay there. This cannot be undone.'), del),
+    h('p.hint', 'See the ', h('a', { href: '/privacy' }, 'Privacy Policy'), ' and ', h('a', { href: '/terms' }, 'Terms'), '.')));
+}
+async function quickSignIn() {
+  const e = await signIn(); const st = getState();
+  if (st.banned) toast(BANNED_MESSAGE, 'err'); else if (e) { toast(e, 'err'); openSignIn(); } else if (st.needsProfile) openAccount();
+}
+export function openSignIn() {
+  const err = h('p.amsg.err', { role: 'alert' });
+  const btn = h('button.btn.pri.big', { onclick: async () => { btn.disabled = true; err.textContent = ''; const e = await signIn(); btn.disabled = false; if (e) err.textContent = e; else { close(); const st = getState(); if (st.banned) toast(BANNED_MESSAGE, 'err'); else if (st.needsProfile) openAccount(); else toast('Signed in.'); } } }, ic('user', 18), ' Continue with Google');
+  const close = modal('Sign in to MeeBuilds', h('div', h('p', 'One account for MeeSlide, MeeBI, MeeForms, MeeSite and the other MeeBuilds Applications. Signing in is optional: the editor works without it, and signing in lets you save to your own Google Drive.'),
+    h('p.hint', 'Your slides are never uploaded unless you choose Save to Google Drive. The account keeps only your name, email, picture and any details you add.'), btn, err,
+    h('p.hint', 'By continuing you agree to the ', h('a', { href: '/terms' }, 'Terms'), ' and the ', h('a', { href: '/privacy' }, 'Privacy Policy'), '.')));
+}
+export function accountButton() {
+  const host = h('span.acctslot');
+  subscribe((s) => {
+    host.replaceChildren(s.user ? h('button.acctbtn', { 'aria-label': `Your MeeBuilds account, ${s.user.name || s.user.email}`, title: s.user.email, onclick: openAccount }, avatar(s.user, 28), h('span.acctname', (s.user.name || s.user.email).split(' ')[0]))
+      : s.status === 'restoring' ? h('span.acctbtn.wait', 'Sign in')
+      : h('button.acctbtn', { onpointerenter: preload, onfocus: preload, ontouchstart: preload, onclick: s.banned ? openAccount : quickSignIn }, ic('user', 18), h('span.acctlabel', 'Sign in')));
+  });
+  restore(); if (getState().banned) toast(BANNED_MESSAGE, 'err');
+  return host;
+}

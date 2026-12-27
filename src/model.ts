@@ -1,0 +1,100 @@
+// The deck model. Everything the editor, the presenter, the exporters and the web-page player share.
+// Colours may be a CSS colour or a theme token like "th:a1" (so changing the theme recolours the deck).
+
+export type Paint = string | { g: string[]; a: number } | null;
+export type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; c?: string; z?: number; f?: string; hl?: string };
+export type Para = { runs: Run[]; al?: 'l' | 'c' | 'r' | 'j'; bul?: 'dot' | 'num' | 'dash' | 'check' | null; lvl?: number };
+export type Stroke = { c: string; w: number; dash?: 'solid' | 'dash' | 'dot' } | null;
+export type Shadow = { x: number; y: number; b: number; c: string } | null;
+
+export type ShapeKind =
+  | 'rect' | 'round' | 'ellipse' | 'triangle' | 'diamond' | 'pentagon' | 'hexagon' | 'star' | 'burst' | 'arrow' | 'chevron'
+  | 'heart' | 'cloud' | 'bubble' | 'blob1' | 'blob2' | 'blob3' | 'plus' | 'ring' | 'moon' | 'bolt' | 'pill' | 'line' | 'arrowline' | 'squiggle' | 'sparkle' | 'flower' | 'ticket' | 'trapezoid' | 'parallelogram' | 'cross' | 'check';
+
+export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'stacked' | 'radar' | 'scatter';
+export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string };
+export type Table = { rows: string[][]; hdr: boolean; band: boolean; hc: string; hf: string; bc: string; bf: string; line: string; size: number; font?: string; widths?: number[] };
+
+export type Kind = 'text' | 'shape' | 'image' | 'ill' | 'table' | 'chart' | 'embed';
+export interface El {
+  id: string;
+  k: Kind;
+  x: number; y: number; w: number; h: number; r: number;
+  name?: string;
+  lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean;
+  op?: number;
+  fill?: Paint;
+  stroke?: Stroke;
+  shadow?: Shadow;
+  glow?: string;
+  blur?: number;
+  rad?: number;
+  shape?: ShapeKind;
+  paras?: Para[];
+  font?: string; size?: number; color?: string; lh?: number; ls?: number; va?: 't' | 'm' | 'b'; pad?: number; auto?: boolean;
+  tgrad?: string[];            // gradient text
+  tstroke?: { c: string; w: number } | null;
+  tshadow?: Shadow;
+  caps?: boolean;
+  src?: string; fit?: 'cover' | 'contain' | 'fill'; crop?: [number, number, number, number]; filter?: ImageFilter; mask?: ShapeKind; alt?: string;
+  ill?: string; c1?: string; c2?: string; c3?: string; loop?: string;
+  table?: Table;
+  chart?: Chart;
+  url?: string;                // link, or embed address
+  mk?: string;                 // morph key: elements with the same key on two slides glide between them
+}
+export type ImageFilter = { br?: number; co?: number; sa?: number; bl?: number; gr?: number; hu?: number; se?: number; inv?: number };
+
+export type FxId = string;
+export interface Anim { id: string; el: string; kind: 'in' | 'emph' | 'out'; fx: FxId; trig: 'click' | 'with' | 'after'; dur: number; delay: number; ease: string; by?: 'all' | 'word' | 'letter'; rep?: number }
+export interface Transition { fx: string; dur: number; dir?: 'l' | 'r' | 'u' | 'd'; auto?: number | null }
+export interface Bg { paint: Paint; fx?: string; fxc?: string[]; img?: string; own?: boolean }
+export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; anims: Anim[]; layout?: string; name?: string }
+
+export interface Theme {
+  id: string; name: string; mood: string;
+  bg: Paint; fx: string; fxc: string[];
+  c: { text: string; mute: string; a1: string; a2: string; a3: string; a4: string; a5: string; card: string; bg: string };
+  head: string; body: string; headW: number; caps?: boolean;
+  swatches: string[];
+  dark: boolean;
+}
+export interface Deck {
+  v: 1; id: string; title: string; w: number; h: number; theme: string;
+  slides: Slide[]; created: number; modified: number; drive?: { id: string } | null;
+  customTheme?: Theme | null;
+}
+
+let n = 0;
+export const uid = (p = 'e') => p + Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 5);
+export const clone = <T>(o: T): T => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
+export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export const SIZES: Record<string, { w: number; h: number; label: string }> = {
+  wide: { w: 1280, h: 720, label: 'Widescreen 16:9' },
+  std: { w: 960, h: 720, label: 'Standard 4:3' },
+  square: { w: 1000, h: 1000, label: 'Square 1:1' },
+  story: { w: 720, h: 1280, label: 'Story 9:16 (phone)' },
+  a4: { w: 1122, h: 794, label: 'A4 landscape' },
+  ultra: { w: 1440, h: 600, label: 'Ultra wide 21:9' },
+};
+
+export const plain = (p: Para[] | undefined) => (p ?? []).map((x) => x.runs.map((r) => r.t).join('')).join('\n');
+export const para = (t: string, o: Partial<Para> = {}, r: Partial<Run> = {}): Para => ({ runs: [{ t, ...r }], ...o });
+export const paras = (t: string): Para[] => t.split('\n').map((l) => para(l));
+
+export function newEl(k: Kind, o: Partial<El> = {}): El {
+  return { id: uid(), k, x: 100, y: 100, w: 300, h: 200, r: 0, ...o };
+}
+export function newSlide(o: Partial<Slide> = {}): Slide {
+  return { id: uid('s'), els: [], bg: { paint: 'th:bg', fx: 'theme' }, tr: { fx: 'fade', dur: 500 }, notes: '', anims: [], ...o };
+}
+export function newDeck(title = 'Untitled deck', theme = 'aurora', size = 'wide'): Deck {
+  const s = SIZES[size] ?? SIZES.wide!;
+  return { v: 1, id: uid('d'), title, w: s.w, h: s.h, theme, slides: [], created: Date.now(), modified: Date.now() };
+}
+/** Pictures live outside the slide data ("m:id") so undo history stays small. */
+export const MEDIA = new Map<string, string>();
+export const mediaUrl = (s?: string) => (s && s.startsWith('m:') ? MEDIA.get(s.slice(2)) ?? '' : s ?? '');
+export const addMedia = (data: string) => { const id = uid('m'); MEDIA.set(id, data); return 'm:' + id; };
+export const elById = (s: Slide, id: string) => s.els.find((e) => e.id === id);

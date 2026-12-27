@@ -1,0 +1,105 @@
+// Editor state: the open deck, selection, undo/redo and autosave to this browser (IndexedDB).
+import type { Deck, El, Slide } from './model';
+import { MEDIA, clone, uid } from './model';
+
+type Ev = 'change' | 'sel' | 'slide' | 'deck' | 'saved';
+const subs: Record<Ev, Set<() => void>> = { change: new Set(), sel: new Set(), slide: new Set(), deck: new Set(), saved: new Set() };
+export const on = (e: Ev, f: () => void) => { subs[e].add(f); return () => subs[e].delete(f); };
+const emit = (e: Ev) => subs[e].forEach((f) => f());
+
+export const S = {
+  deck: null as unknown as Deck,
+  cur: 0,
+  sel: [] as string[],
+  clip: [] as El[],
+  dirty: false,
+  saving: false,
+  lastSaved: 0,
+  get slide(): Slide { return this.deck.slides[Math.min(this.cur, this.deck.slides.length - 1)]!; },
+  els(): El[] { return this.sel.map((id) => this.slide.els.find((e) => e.id === id)).filter(Boolean) as El[]; },
+};
+
+// ---- history ---------------------------------------------------------------------
+let past: string[] = [], future: string[] = [], lastKey = '', lastAt = 0;
+const snap = () => JSON.stringify(S.deck);
+export function openDeck(d: Deck) {
+  S.deck = d; S.cur = 0; S.sel = []; past = []; future = []; S.dirty = false; lastKey = ''; prev = snap();
+  emit('deck'); emit('slide'); emit('sel'); emit('change');
+}
+/** Call after changing S.deck. Pass a key to merge a burst of edits (typing, dragging a slider) into one undo step. */
+export function commit(key = '') {
+  const now = Date.now();
+  if (!(key && key === lastKey && now - lastAt < 900)) { past.push(prev); if (past.length > 120) past.shift(); future = []; }
+  lastKey = key; lastAt = now;
+  S.deck.modified = now; S.dirty = true; prev = snap();
+  emit('change'); scheduleSave();
+}
+let prev = '';
+export function baseline() { prev = snap(); }
+export function undo() { const p = past.pop(); if (p === undefined) return false; future.push(snap()); restore(p); return true; }
+export function redo() { const f = future.pop(); if (f === undefined) return false; past.push(snap()); restore(f); return true; }
+export const canUndo = () => past.length > 0;
+export const canRedo = () => future.length > 0;
+function restore(js: string) {
+  const d = JSON.parse(js) as Deck; S.deck = d; prev = js; lastKey = '';
+  S.cur = Math.min(S.cur, d.slides.length - 1);
+  S.sel = S.sel.filter((id) => S.slide.els.some((e) => e.id === id));
+  S.dirty = true; emit('deck'); emit('slide'); emit('sel'); emit('change'); scheduleSave();
+}
+
+export function select(ids: string[]) { S.sel = ids; emit('sel'); }
+export function goSlide(i: number) { const n = Math.max(0, Math.min(S.deck.slides.length - 1, i)); if (n === S.cur) return; S.cur = n; S.sel = []; emit('slide'); emit('sel'); }
+
+// ---- slide actions -----------------------------------------------------------------
+export function dupSlideData(s: Slide): Slide {
+  const c = clone(s); c.id = uid('s'); const map = new Map<string, string>();
+  c.els.forEach((e) => { const nid = uid(); map.set(e.id, nid); e.id = nid; });
+  c.anims.forEach((a) => { a.id = uid('a'); a.el = map.get(a.el) ?? a.el; });
+  return c;
+}
+export function addSlide(s: Slide, at = S.cur + 1) { S.deck.slides.splice(at, 0, s); S.cur = at; S.sel = []; commit(); emit('slide'); emit('sel'); }
+export function duplicateSlide(i = S.cur) { const s = S.deck.slides[i]; if (!s) return; s.els.forEach((e) => { if (!e.mk) e.mk = e.id; }); addSlide(dupSlideData(s), i + 1); }
+export function deleteSlide(i = S.cur) {
+  if (S.deck.slides.length <= 1) return false;
+  S.deck.slides.splice(i, 1); S.cur = Math.min(i, S.deck.slides.length - 1); S.sel = []; commit(); emit('slide'); emit('sel'); return true;
+}
+export function moveSlide(from: number, to: number) {
+  if (from === to || to < 0 || to >= S.deck.slides.length) return;
+  const [s] = S.deck.slides.splice(from, 1); S.deck.slides.splice(to, 0, s!); S.cur = to; commit(); emit('slide');
+}
+
+// ---- storage -----------------------------------------------------------------------
+const DB = 'meeslide';
+let dbp: Promise<IDBDatabase> | null = null;
+const db = () => dbp ??= new Promise((res, rej) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('decks', { keyPath: 'id' }); r.result.createObjectStore('media'); };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const tx = async <T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => { const d = await db(); return new Promise<T>((res, rej) => { const r = f(d.transaction(store, mode).objectStore(store)); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); };
+
+export interface Saved { id: string; title: string; modified: number; deck: Deck }
+export const listDecks = async (): Promise<Saved[]> => { try { const all = await tx<Saved[]>('decks', 'readonly', (s) => s.getAll() as IDBRequest<Saved[]>); return all.sort((a, b) => b.modified - a.modified); } catch { return []; } };
+export const loadDeck = async (id: string): Promise<Deck | null> => {
+  try {
+    const r = await tx<Saved | undefined>('decks', 'readonly', (s) => s.get(id) as IDBRequest<Saved | undefined>); if (!r) return null;
+    const ids = new Set<string>(); const scan = (d: Deck) => JSON.stringify(d, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) ids.add(v.slice(2)); return v; }); scan(r.deck);
+    await Promise.all([...ids].map(async (m) => { if (!MEDIA.has(m)) { const v = await tx<string | undefined>('media', 'readonly', (s) => s.get(m) as IDBRequest<string | undefined>); if (v) MEDIA.set(m, v); } }));
+    return r.deck;
+  } catch { return null; }
+};
+export const deleteSaved = async (id: string) => { try { await tx('decks', 'readwrite', (s) => s.delete(id)); } catch { /* ignore */ } };
+const stored = new Set<string>();
+export async function saveNow() {
+  if (!S.deck || S.saving) return; S.saving = true;
+  try {
+    const used = new Set<string>(); const js = JSON.stringify(S.deck, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) used.add(v.slice(2)); return v; });
+    for (const m of used) if (!stored.has(m) && MEDIA.has(m)) { await tx('media', 'readwrite', (s) => s.put(MEDIA.get(m)!, m)); stored.add(m); }
+    await tx('decks', 'readwrite', (s) => s.put({ id: S.deck.id, title: S.deck.title, modified: S.deck.modified, deck: JSON.parse(js) }));
+    S.dirty = false; S.lastSaved = Date.now(); emit('saved');
+  } catch { /* storage full or blocked: the person still has Save as file */ }
+  S.saving = false;
+}
+let st = 0;
+function scheduleSave() { clearTimeout(st); st = window.setTimeout(() => void saveNow(), 900); }
+addEventListener('pagehide', () => { if (S.dirty) void saveNow(); });
