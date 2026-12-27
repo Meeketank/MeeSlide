@@ -80,13 +80,15 @@ export function pickIllustration(text: string, skip = 0): string {
 export interface OutlineLook { flavor?: number; hero?: string; ills?: string; title?: number }
 /** Rearranges the title slide so decks do not all open the same way. */
 function titleVariant(s: Slide, d: Deck, v: number) {
-  const [blob, hero, title, sub] = s.els as [El, El, El, El]; if (!v || !blob || !hero || !title || !sub) return;
+  const [blob, hero, title, sub] = s.els as [El, El, El, El]; if (!blob || !hero || !title || !sub) return;
+  title.auto = true; sub.auto = true; // long titles shrink to fit their box instead of running into the picture
   const set = (e: El, x: number, y: number, w: number, h: number) => { e.x = Math.round(x); e.y = Math.round(y); e.w = Math.round(w); e.h = Math.round(h); };
-  const W = d.w, H = d.h, centre = () => [title, sub].forEach((e) => e.paras?.forEach((p) => { p.al = 'c'; }));
+  const W = d.w, H = d.h, clip = () => { const edge = Math.min(blob.x, hero.x); [title, sub].forEach((e) => { if (e.x < edge && e.x + e.w > edge && e.y < hero.y + hero.h && e.y + e.h > hero.y) e.w = Math.max(W * 0.2, Math.round(edge - e.x - W * 0.02)); }); }, centre = () => [title, sub].forEach((e) => e.paras?.forEach((p) => { p.al = 'c'; }));
+  if (!v) { clip(); return; }
   if (v === 1) { set(blob, W * 0.5 - H * 0.26, -H * 0.12, H * 0.52, H * 0.52); set(hero, W * 0.5 - H * 0.15, H * 0.04, H * 0.3, H * 0.3); set(title, W * 0.1, H * 0.34, W * 0.8, H * 0.28); set(sub, W * 0.15, H * 0.64, W * 0.7, H * 0.12); centre(); }
   else if (v === 2) { set(blob, -W * 0.1, H * 0.05, W * 0.5, H * 0.9); set(hero, W * 0.06, H * 0.22, H * 0.55, H * 0.55); set(title, W * 0.52, H * 0.28, W * 0.43, H * 0.28); set(sub, W * 0.52, H * 0.58, W * 0.4, H * 0.12); title.size = Math.round(H * 0.1); }
   else if (v === 3) { set(title, W * 0.07, H * 0.08, W * 0.86, H * 0.26); set(sub, W * 0.07, H * 0.36, W * 0.7, H * 0.1); set(blob, W * 0.3, H * 0.5, W * 0.75, H * 0.65); set(hero, W * 0.62, H * 0.48, H * 0.46, H * 0.46); }
-  else if (v === 4) { blob.shape = 'rect'; blob.op = 1; set(blob, W * 0.62, 0, W * 0.38, H); set(hero, W * 0.62 + (W * 0.38 - H * 0.5) / 2, H * 0.25, H * 0.5, H * 0.5); set(title, W * 0.06, H * 0.26, W * 0.52, H * 0.3); set(sub, W * 0.06, H * 0.58, W * 0.5, H * 0.12); title.size = Math.round(H * 0.105); }
+  else if (v === 4) { blob.shape = 'rect'; blob.op = 1; set(blob, W * 0.62, 0, W * 0.38, H); set(hero, W * 0.62 + (W * 0.38 - H * 0.5) / 2, H * 0.25, H * 0.5, H * 0.5); set(title, W * 0.06, H * 0.26, W * 0.52, H * 0.3); set(sub, W * 0.06, H * 0.58, W * 0.5, H * 0.12); title.size = Math.round(H * 0.105); clip(); }
 }
 export function deckFromOutline(src: string, themeId = 'aurora', size = 'wide', title?: string, look: OutlineLook = {}): Deck {
   const d = newDeck(title ?? 'Untitled deck', themeId, size);
