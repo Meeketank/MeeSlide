@@ -214,6 +214,7 @@ export function renderSlide(s: Slide, deck: Deck, o: RenderOpts = {}): HTMLEleme
   root.style.width = deck.w + 'px'; root.style.height = deck.h + 'px';
   root.style.setProperty('--text', col('th:text', t)); root.style.setProperty('--card', col('th:card', t));
   root.append(bgLayer(s.bg, t, o.still));
+  if (deck.master && s !== deck.master && deck.master.els.length) { const m = document.createElement('div'); m.className = 'sl-els sl-master'; for (const e of deck.master.els) m.append(renderEl(e, deck, true)); root.append(m); }
   const layer = document.createElement('div'); layer.className = 'sl-els'; root.append(layer);
   for (const e of s.els) layer.append(renderEl(e, deck, o.still));
   const idx = deck.slides.indexOf(s), ft = deck.foot;

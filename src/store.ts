@@ -15,7 +15,8 @@ export const S = {
   dirty: false,
   saving: false,
   lastSaved: 0,
-  get slide(): Slide { return this.deck.slides[Math.min(this.cur, this.deck.slides.length - 1)]!; },
+  master: false,
+  get slide(): Slide { if (this.master) return (this.deck.master ??= { id: 'master', els: [], bg: { paint: 'th:bg' }, tr: { fx: 'none', dur: 0 }, notes: '', anims: [] }); return this.deck.slides[Math.min(this.cur, this.deck.slides.length - 1)]!; },
   els(): El[] { return this.sel.map((id) => this.slide.els.find((e) => e.id === id)).filter(Boolean) as El[]; },
 };
 
@@ -66,7 +67,10 @@ export function select(ids: string[]) {
   const gs = new Set(S.slide?.els.filter((e) => e.grp && ids.includes(e.id)).map((e) => e.grp)); if (gs.size) ids = [...new Set([...ids, ...S.slide.els.filter((e) => gs.has(e.grp)).map((e) => e.id)])];
   S.sel = ids; emit('sel');
 }
-export function goSlide(i: number) { const n = Math.max(0, Math.min(S.deck.slides.length - 1, i)); if (n === S.cur) return; S.cur = n; S.sel = []; emit('slide'); emit('sel'); }
+/** Switches between editing the slides and editing the master (objects shown behind every slide). */
+export function setMaster(on: boolean) { S.master = on; S.sel = []; emit('slide'); emit('sel'); }
+export function goSlide(i: number) {
+  if (S.master) return; const n = Math.max(0, Math.min(S.deck.slides.length - 1, i)); if (n === S.cur) return; S.cur = n; S.sel = []; emit('slide'); emit('sel'); }
 
 // ---- slide actions -----------------------------------------------------------------
 export function dupSlideData(s: Slide): Slide {

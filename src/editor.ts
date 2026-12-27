@@ -1,6 +1,6 @@
 // The editor screen: top bar, slide list, stage, notes, inspector and keyboard shortcuts.
 import { h, ic, toast } from './dom';
-import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, duplicateSlide, goSlide, moveSlide, on, openDeck, redo, saveNow, select, undo } from './store';
+import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, duplicateSlide, goSlide, moveSlide, on, openDeck, redo, saveNow, select, setMaster, undo } from './store';
 import { Canvas } from './canvas';
 import { Inspector } from './inspector';
 import { buildLibrary, type LibTab } from './library';
@@ -43,7 +43,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
       mi('New presentation', () => newDeckDialog(), 'plus'), mi('Open file…', () => void openAnyFile(), 'file', '.meeslide, .pptx, .pdf, .md, .csv, pictures'), mi('Import…', () => importDialog(), 'upload', 'PowerPoint, Google Slides, PDF…'),
       h('hr'), mi('Save a copy (.meeslide)', () => void saveDeckFile(), 'download'), mi('Save to Google Drive', () => void saveToDriveUi(), 'cloud'), mi('Open from Google Drive', () => void openFromDriveUi(), 'cloud'),
       h('hr'), mi('Download as PowerPoint (.pptx)', () => void exportAs('pptx'), 'film', 'Also opens in Google Slides'), mi('Download as PDF', () => void exportAs('pdf'), 'file'), mi('This slide as picture (PNG)', () => void exportAs('png'), 'image'), mi('All slides as pictures (zip)', () => void exportAs('pngs'), 'image'),
-      mi('Web page (one .html file)', () => void exportAs('html'), 'embed', 'Plays offline with animations'), h('hr'), mi('Find and replace…', () => findDialog(), 'text', 'Ctrl+F'), mi('Connect two objects with an arrow', () => { if (!connectSelection()) toast('Select exactly two objects first (hold Shift)', 'err'); }, 'copy', 'Ctrl+Shift+L'), mi('Group', () => groupSelection(), 'copy', 'Ctrl+G'), mi('Ungroup', () => ungroupSelection(), 'copy', 'Ctrl+Shift+G'), mi('Copy format', () => { if (copyFormat()) toast('Format copied'); }, 'wand', 'Ctrl+Shift+C'), mi('Paste format', () => pasteFormat(), 'wand', 'Ctrl+Shift+V'),
+      mi('Web page (one .html file)', () => void exportAs('html'), 'embed', 'Plays offline with animations'), h('hr'), mi('Find and replace…', () => findDialog(), 'text', 'Ctrl+F'), mi('Edit slide master', () => { setMaster(true); root.classList.add('mastering'); toast('Master: things you add here show behind every slide.'); }, 'wand'), mi('Connect two objects with an arrow', () => { if (!connectSelection()) toast('Select exactly two objects first (hold Shift)', 'err'); }, 'copy', 'Ctrl+Shift+L'), mi('Group', () => groupSelection(), 'copy', 'Ctrl+G'), mi('Ungroup', () => ungroupSelection(), 'copy', 'Ctrl+Shift+G'), mi('Copy format', () => { if (copyFormat()) toast('Format copied'); }, 'wand', 'Ctrl+Shift+C'), mi('Paste format', () => pasteFormat(), 'wand', 'Ctrl+Shift+V'),
       h('hr'), mi('Markdown outline', () => void exportAs('md'), 'note'), mi('Plain text', () => void exportAs('txt'), 'note'),
       h('hr'), mi('Make slides from an outline…', () => outlineDialog(), 'wand'), mi('Slide size and settings…', () => settingsDialog(), 'sliders'), mi('Keyboard shortcuts', () => shortcuts(), 'grid'), mi('Back to home', () => { void saveNow(); goHome(); }, 'home'));
     popover(anchor, m, { w: 300 });
@@ -141,6 +141,8 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   }
 
   // ---- keyboard ---------------------------------------------------------------------------------------
+  const doneB = h('button.btn.pri.mdone', { onclick: () => { setMaster(false); root.classList.remove('mastering'); } }, 'Done with master');
+  root.append(doneB);
   function commentsDialog() {
     const list = h('div.cmts'); const inp = h('textarea', { placeholder: 'Write a comment for this slide', rows: 2, 'aria-label': 'New comment' });
     const draw = () => { list.replaceChildren(...(S.slide.cmts ?? []).map((c) => h('div.cmt', h('p', c.t), h('small', new Date(c.at).toLocaleString()), h('button.ib', { 'aria-label': 'Delete comment', onclick: () => { S.slide.cmts = (S.slide.cmts ?? []).filter((x) => x.id !== c.id); commit('cmt'); draw(); } }, '×'))), ...((S.slide.cmts ?? []).length ? [] : [h('p.hint', 'No comments yet. Comments stay in the file and are not shown when presenting.')])); };

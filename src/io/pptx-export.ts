@@ -162,7 +162,7 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
     };
     let body = '';
     const spids = new Map<string, number>();
-    for (const e of s.els) { const before = sid; try { body += await elXml(e, deck, t, ctx); if (sid > before) spids.set(e.id, before + 1); } catch { /* an object that cannot be drawn is skipped, the rest still exports */ } }
+    for (const e of [...(deck.master?.els ?? []), ...s.els]) { const before = sid; try { body += await elXml(e, deck, t, ctx); if (sid > before) spids.set(e.id, before + 1); } catch { /* an object that cannot be drawn is skipped, the rest still exports */ } }
     // slide background: gradients and colours go native; picture and moving backgrounds become one picture behind everything
     let bg = '';
     const bgPaint = s.bg.paint === 'th:bg' ? t.bg : s.bg.paint;

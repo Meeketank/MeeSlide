@@ -63,6 +63,7 @@ export interface Deck {
   v: 1; id: string; title: string; w: number; h: number; theme: string;
   slides: Slide[]; created: number; modified: number; drive?: { id: string } | null;
   customTheme?: Theme | null;
+  master?: Slide;
   foot?: { num?: boolean; text?: string; skipFirst?: boolean };
 }
 
