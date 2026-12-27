@@ -32,7 +32,7 @@ export type ExportKind = 'pptx' | 'pdf' | 'png' | 'pngs' | 'html' | 'md' | 'txt'
 export async function exportAs(kind: ExportKind) {
   const d = S.deck, base = safe(d.title);
   await busy('Preparing your download…', async (say) => {
-    if (kind === 'pptx') { const b = await exportPptx(d, (i) => say(`Slide ${i} of ${d.slides.length}…`)); download(b, `${base}.pptx`); toast('PowerPoint file ready. Animations are not included; transitions are.'); }
+    if (kind === 'pptx') { const b = await exportPptx(d, (i) => say(`Slide ${i} of ${d.slides.length}…`)); download(b, `${base}.pptx`); toast('PowerPoint file ready. Animations and transitions are included.'); }
     else if (kind === 'pdf') { const b = await exportPdf(d, (i) => say(`Drawing slide ${i}…`)); download(b, `${base}.pdf`); }
     else if (kind === 'png' || kind === 'pngs') { const r = await exportPngs(d, kind === 'png' ? 'current' : 'all', S.cur, (i) => say(`Drawing slide ${i}…`)); download(r.blob, r.name); }
     else if (kind === 'html') { download(await exportHtml(d), `${base}.html`); toast('One file. Open it in any browser to present.'); }

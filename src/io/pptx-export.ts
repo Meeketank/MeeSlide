@@ -1,11 +1,12 @@
 // Writes a real .pptx that PowerPoint, Google Slides, Keynote and LibreOffice open. Text stays editable, shapes are
 // native shapes, tables are real tables and notes carry over. Things with no PowerPoint twin (illustrations, charts,
-// blobs, filtered pictures) become pictures. Animations are not written; transitions are.
+// blobs, filtered pictures) become pictures. Transitions and animations are written.
 import JSZip from 'jszip';
 import type { Deck, El, Paint, Para, Run, Shadow, ShapeKind, Slide, Theme } from '../model';
 import { MEDIA, mediaUrl } from '../model';
 import { col, themeOf } from '../themes';
 import { elementPng, PAD } from './raster';
+import { timingXml } from './pptx-anim';
 
 const X = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const EMU = (px: number) => Math.round(px * 9525);
@@ -160,7 +161,8 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
       media: (data, ext) => { const name = `image${++mediaN}.${ext}`; zip.file('ppt/media/' + name, data); mediaExt.add(ext); const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/image" Target="../media/${name}"/>`); return id; },
     };
     let body = '';
-    for (const e of s.els) { try { body += await elXml(e, deck, t, ctx); } catch { /* an object that cannot be drawn is skipped, the rest still exports */ } }
+    const spids = new Map<string, number>();
+    for (const e of s.els) { const before = sid; try { body += await elXml(e, deck, t, ctx); if (sid > before) spids.set(e.id, before + 1); } catch { /* an object that cannot be drawn is skipped, the rest still exports */ } }
     // slide background: gradients and colours go native; picture and moving backgrounds become one picture behind everything
     let bg = '';
     const bgPaint = s.bg.paint === 'th:bg' ? t.bg : s.bg.paint;
@@ -174,7 +176,7 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
       zip.file(`ppt/notesSlides/notesSlide${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes ${NSA}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${s.notes.split('\n').map((l) => `<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${X(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`);
       zip.file(`ppt/notesSlides/_rels/notesSlide${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/notesMaster" Target="../notesMasters/notesMaster1.xml"/><Relationship Id="rId2" Type="${REL}/slide" Target="../slides/slide${i + 1}.xml"/></Relationships>`);
     }
-    zip.file(`ppt/slides/slide${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NSA}${s.hide ? ' show="0"' : ''}><p:cSld>${bg}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trx}</p:sld>`);
+    zip.file(`ppt/slides/slide${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NSA}${s.hide ? ' show="0"' : ''}><p:cSld>${bg}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trx}${timingXml(s, (id) => spids.get(id))}</p:sld>`);
     zip.file(`ppt/slides/_rels/slide${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`);
     slideRefs.push(`slide${i + 1}.xml`); onProgress?.(i + 1);
   }
