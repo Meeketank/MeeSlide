@@ -5,8 +5,10 @@ type Attrs = Record<string, unknown>;
 type TagOf<S extends string> = S extends `${infer T}.${string}` ? T : S;
 type ElOf<S extends string> = TagOf<S> extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[TagOf<S>] : HTMLElement;
 export function h<S extends string>(sel: S, attrs?: Attrs | Child, ...kids: Child[]): ElOf<S> {
-  const [tag, ...cls] = sel.split('.');
+  const [t0, ...cls] = sel.split('.');
+  const [tag, id] = t0!.split('#');
   const el = document.createElement(tag || 'div') as unknown as ElOf<S>;
+  if (id) el.id = id;
   if (cls.length) el.className = cls.join(' ');
   let a: Attrs = {};
   if (attrs && typeof attrs === 'object' && !(attrs instanceof Node)) a = attrs as Attrs;

@@ -5,7 +5,8 @@ import { Canvas } from './canvas';
 import { Inspector } from './inspector';
 import { buildLibrary, type LibTab } from './library';
 import { addHeading, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, toggleRun } from './actions';
-import { LAYOUTS, slideFromLayout, STARTERS, deckFromOutline } from './layouts';
+import { LAYOUTS, slideFromLayout, deckFromOutline } from './layouts';
+import { TEMPLATES, deckFromTemplate } from './templates';
 import { newSlide, SIZES, newDeck } from './model';
 import { thumb } from './render';
 import { startShow } from './show';
@@ -114,7 +115,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
 
   // ---- dialogs ----------------------------------------------------------------------------------
   function newDeckDialog() {
-    const grid = h('div.stgrid', ...STARTERS.map((s) => h('button.stc', { onclick: () => { close(); const d = deckFromOutline(s.outline, s.theme, s.size ?? 'wide', s.name); openDeck(d); baseline(); } }, h('b', s.name), h('small', s.blurb))), h('button.stc', { onclick: () => { close(); const d = newDeck('Untitled deck', 'aurora'); d.slides.push(slideFromLayout('title', d)); openDeck(d); } }, h('b', 'Blank'), h('small', 'Start from a title slide')));
+    const grid = h('div.stgrid', ...TEMPLATES.slice(0, 24).map((t) => h('button.stc', { onclick: () => { close(); openDeck(deckFromTemplate(t)); baseline(); } }, h('b', t.name), h('small', t.cat + ' · ' + t.blurb))), h('button.stc', { onclick: () => { close(); const d = newDeck('Untitled deck', 'aurora'); d.slides.push(slideFromLayout('title', d)); openDeck(d); } }, h('b', 'Blank'), h('small', 'Start from a title slide')));
     const close = modal('New presentation', h('div', h('p.hint', 'Pick a start. Everything is editable, and the outline is just to save you typing.'), grid, h('button.btn.full', { onclick: () => { close(); outlineDialog(true); } }, ic('wand', 16), ' Make a deck from my own outline')), { wide: true });
   }
   function outlineDialog(newDeckMode = false) {

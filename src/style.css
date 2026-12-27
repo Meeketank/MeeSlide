@@ -158,3 +158,5 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
   .present span, .tbtn span.lbl, .status .lbl { display: none; } .fileB span { display: none; } .savedtag, .acctname, .acctlabel { display: none; } .title { flex: 1 1 80px; min-width: 60px; }
   .heroin { grid-template-columns: 1fr; } .hero { padding-top: 30px; } .libgrid { grid-template-columns: repeat(4, 1fr); } .hd { width: calc(18px * var(--inv, 1)); height: calc(18px * var(--inv, 1)); margin: calc(-9px * var(--inv, 1)) 0 0 calc(-9px * var(--inv, 1)); }
 }
+.tcats { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; } .chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--text); } .chip.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+.tph { width: 100%; aspect-ratio: 16/9; border-radius: 8px; background: var(--acc-soft); }
