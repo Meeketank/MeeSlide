@@ -49,6 +49,7 @@ function runStyle(r: Run, e: El, t: Theme, base: number) {
   if (r.c && !e.tgrad) s.push(`color:${col(r.c, t)}`);
   if (r.z) s.push(`font-size:${r.z}px`);
   if (r.f) s.push(`font-family:${fontOf(r.f, t)}`);
+  if (r.v) s.push(`vertical-align:${r.v === 'sup' ? 'super' : 'sub'};font-size:.65em`);
   if (r.hl) s.push(`background:${col(r.hl, t)};border-radius:.18em;padding:0 .12em`);
   void base;
   return s.join(';');

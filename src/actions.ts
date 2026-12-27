@@ -55,7 +55,8 @@ export function deleteSelection() {
 export function copySelection() { S.clip = S.els().map((e) => clone(e)); }
 export function pasteClip(offset = 24) {
   if (!S.clip.length) return false;
-  const made = S.clip.map((e) => { const c = clone(e); c.id = uid(); c.x += offset; c.y += offset; delete c.mk; return c; });
+  const gmap = new Map<string, string>();
+  const made = S.clip.map((e) => { const c = clone(e); c.id = uid(); c.x += offset; c.y += offset; delete c.mk; if (c.grp) { if (!gmap.has(c.grp)) gmap.set(c.grp, uid('g')); c.grp = gmap.get(c.grp); } return c; });
   S.clip = S.clip.map((e) => ({ ...e, x: e.x + offset, y: e.y + offset }));
   S.slide.els.push(...made); select(made.map((e) => e.id)); commit(); return true;
 }
@@ -126,3 +127,17 @@ export function applyLayout(id: string) {
   s.els = [...fresh.map((e) => ({ ...e, id: uid() })), ...keep]; s.anims = []; s.layout = id; select([]); commit();
 }
 export { MEDIA };
+
+// ---- group, format painter, find and replace -------------------------------------------
+export function groupSelection() { const els = S.els(); if (els.length < 2) return; const g = uid('g'); els.forEach((e) => { e.grp = g; }); commit('group'); }
+export function ungroupSelection() { S.els().forEach((e) => { delete e.grp; }); commit('ungroup'); }
+const PAINT: (keyof El)[] = ['fill', 'stroke', 'shadow', 'glow', 'op', 'font', 'size', 'color', 'lh', 'ls', 'va', 'caps', 'tgrad', 'radius', 'blur'] as (keyof El)[];
+let painter: Partial<El> | null = null;
+export function copyFormat() { const e = S.els()[0]; if (!e) return false; painter = {}; for (const k of PAINT) if (e[k] !== undefined) (painter as Record<string, unknown>)[k] = clone(e[k]); return true; }
+export function pasteFormat() { if (!painter) return false; const p = painter; S.els().forEach((e) => { for (const k of PAINT) { if (k in p) (e as unknown as Record<string, unknown>)[k] = clone((p as Record<string, unknown>)[k]); else delete (e as unknown as Record<string, unknown>)[k]; } }); commit('painter'); return true; }
+/** Replaces text on every slide (or counts matches when `to` is undefined). */
+export function findInDeck(find: string, to?: string, matchCase = false): number {
+  if (!find) return 0; let n = 0; const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
+  for (const s of S.deck.slides) for (const e of s.els) for (const p of e.paras ?? []) for (const r of p.runs) { const m = r.t.match(re); if (m) { n += m.length; if (to !== undefined) r.t = r.t.replace(re, () => to); } }
+  if (to !== undefined && n) commit('replace'); return n;
+}

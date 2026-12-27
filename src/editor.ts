@@ -4,7 +4,7 @@ import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, duplicate
 import { Canvas } from './canvas';
 import { Inspector } from './inspector';
 import { buildLibrary, type LibTab } from './library';
-import { addHeading, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, toggleRun } from './actions';
+import { setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, addHeading, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, toggleRun } from './actions';
 import { LAYOUTS, slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
 import { newSlide, SIZES, newDeck } from './model';
@@ -43,7 +43,8 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
       mi('New presentation', () => newDeckDialog(), 'plus'), mi('Open file…', () => void openAnyFile(), 'file', '.meeslide, .pptx, .pdf, .md, .csv, pictures'), mi('Import…', () => importDialog(), 'upload', 'PowerPoint, Google Slides, PDF…'),
       h('hr'), mi('Save a copy (.meeslide)', () => void saveDeckFile(), 'download'), mi('Save to Google Drive', () => void saveToDriveUi(), 'cloud'), mi('Open from Google Drive', () => void openFromDriveUi(), 'cloud'),
       h('hr'), mi('Download as PowerPoint (.pptx)', () => void exportAs('pptx'), 'film', 'Also opens in Google Slides'), mi('Download as PDF', () => void exportAs('pdf'), 'file'), mi('This slide as picture (PNG)', () => void exportAs('png'), 'image'), mi('All slides as pictures (zip)', () => void exportAs('pngs'), 'image'),
-      mi('Web page (one .html file)', () => void exportAs('html'), 'embed', 'Plays offline with animations'), mi('Markdown outline', () => void exportAs('md'), 'note'), mi('Plain text', () => void exportAs('txt'), 'note'),
+      mi('Web page (one .html file)', () => void exportAs('html'), 'embed', 'Plays offline with animations'), h('hr'), mi('Find and replace…', () => findDialog(), 'text', 'Ctrl+F'), mi('Group', () => groupSelection(), 'copy', 'Ctrl+G'), mi('Ungroup', () => ungroupSelection(), 'copy', 'Ctrl+Shift+G'), mi('Copy format', () => { if (copyFormat()) toast('Format copied'); }, 'wand', 'Ctrl+Shift+C'), mi('Paste format', () => pasteFormat(), 'wand', 'Ctrl+Shift+V'),
+      h('hr'), mi('Markdown outline', () => void exportAs('md'), 'note'), mi('Plain text', () => void exportAs('txt'), 'note'),
       h('hr'), mi('Make slides from an outline…', () => outlineDialog(), 'wand'), mi('Slide size and settings…', () => settingsDialog(), 'sliders'), mi('Keyboard shortcuts', () => shortcuts(), 'grid'), mi('Back to home', () => { void saveNow(); goHome(); }, 'home'));
     popover(anchor, m, { w: 300 });
   };
@@ -134,17 +135,30 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     const close = modal('Edit table', h('div', h('p.hint', 'One row per line, columns separated by a tab (paste straight from a spreadsheet).'), ta, h('div.dfoot', h('button.btn.pri', { onclick: () => { const rows = ta.value.replace(/\r/g, '').split('\n').filter((r) => r.length).map((r) => r.split('\t')); const w = Math.max(...rows.map((r) => r.length)); t.rows = rows.map((r) => Array.from({ length: w }, (_, i) => r[i] ?? '')); e.h = Math.max(e.h, t.rows.length * 40); commit('table'); close(); } }, 'Update table'))));
   }
   function shortcuts() {
-    const rows: [string, string][] = [['Ctrl + Z / Y', 'Undo / redo'], ['Ctrl + C / X / V', 'Copy / cut / paste (pictures too)'], ['Ctrl + D', 'Duplicate'], ['Delete', 'Remove selected'], ['Arrow keys', 'Nudge (Shift = bigger steps)'], ['Enter', 'Edit text of selected'], ['Shift + click', 'Select several'], ['Alt while dragging', 'Switch snapping off'], ['Shift while resizing', 'Keep the shape'], ['Ctrl + B / I / U', 'Bold / italic / underline'], ['Ctrl + ] / [', 'Bring forward / send back'], ['Ctrl + M', 'New slide'], ['F5', 'Present from the start'], ['Shift + F5', 'Present from this slide'], ['Ctrl + S', 'Save a copy (.meeslide)'], ['Page Up / Down', 'Previous / next slide']];
+    const rows: [string, string][] = [['Ctrl + F', 'Find and replace'], ['Ctrl + G / Shift + G', 'Group / ungroup'], ['Ctrl + Shift + C / V', 'Copy / paste format'], ['Ctrl + Shift + > / <', 'Bigger / smaller text'], ['Ctrl + = / Shift + =', 'Subscript / superscript'], ['Ctrl + E / L / R / J', 'Centre, left, right, justify'], ['Ctrl + Shift + D', 'Duplicate slide'], ['Ctrl + Shift + Up / Down', 'Move slide'], ['Ctrl + P', 'Download as PDF'], ['Ctrl + Z / Y', 'Undo / redo'], ['Ctrl + C / X / V', 'Copy / cut / paste (pictures too)'], ['Ctrl + D', 'Duplicate'], ['Delete', 'Remove selected'], ['Arrow keys', 'Nudge (Shift = bigger steps)'], ['Enter', 'Edit text of selected'], ['Shift + click', 'Select several'], ['Alt while dragging', 'Switch snapping off'], ['Shift while resizing', 'Keep the shape'], ['Ctrl + B / I / U', 'Bold / italic / underline'], ['Ctrl + ] / [', 'Bring forward / send back'], ['Ctrl + M', 'New slide'], ['F5', 'Present from the start'], ['Shift + F5', 'Present from this slide'], ['Ctrl + S', 'Save a copy (.meeslide)'], ['Page Up / Down', 'Previous / next slide']];
     modal('Keyboard shortcuts', h('table.keys', ...rows.map(([k, d]) => h('tr', h('td', h('kbd', k)), h('td', d)))));
   }
 
   // ---- keyboard ---------------------------------------------------------------------------------------
+  function findDialog() {
+    const f = h('input', { placeholder: 'Find', 'aria-label': 'Find' }), r = h('input', { placeholder: 'Replace with', 'aria-label': 'Replace with' }), mc = h('input', { type: 'checkbox' });
+    const out = h('p.hint', 'Type to count matches.');
+    f.addEventListener('input', () => { const n = findInDeck(f.value, undefined, mc.checked); out.textContent = f.value ? `${n} match${n === 1 ? '' : 'es'} in this deck` : 'Type to count matches.'; });
+    const close = modal('Find and replace', h('div.fr', f, r, h('label.chk', mc, 'Match case'), out, h('div.btns', h('button.btn.pri', { onclick: () => { const n = findInDeck(f.value, r.value, mc.checked); out.textContent = `Replaced ${n}`; cv.render(); drawList(); } }, 'Replace all'), h('button.btn', { onclick: () => close() }, 'Close'))));
+    setTimeout(() => f.focus(), 30);
+  }
   document.addEventListener('keydown', (e) => {
     if (root.hidden || document.querySelector('.show,.mback')) return;
     const t = e.target as HTMLElement; const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (mod && k === 's') { e.preventDefault(); void saveDeckFile(); return; }
     if (e.key === 'F5') { e.preventDefault(); present(e.shiftKey ? S.cur : 0); return; }
+    if (mod && k === 'f' && !e.shiftKey) { e.preventDefault(); findDialog(); return; }
+    if (mod && k === 'p') { e.preventDefault(); void exportAs('pdf'); return; }
+    if (mod && e.shiftKey && (e.key === '>' || e.key === '.')) { e.preventDefault(); insp.setSize((Number(S.els()[0]?.size) || 32) + 4); return; }
+    if (mod && e.shiftKey && (e.key === '<' || e.key === ',')) { e.preventDefault(); insp.setSize((Number(S.els()[0]?.size) || 32) - 4); return; }
+    if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); insp.script(e.shiftKey || e.key === '+' ? 'sup' : 'sub'); return; }
+    if (mod && !e.shiftKey && ['e', 'l', 'r', 'j'].includes(k) && (t.isContentEditable || S.sel.length)) { e.preventDefault(); const a = { e: 'c', l: 'l', r: 'r', j: 'j' }[k] as 'c'; if (cv.editing) cv.exec({ c: 'justifyCenter', l: 'justifyLeft', r: 'justifyRight', j: 'justifyFull' }[a]); else setParaProps({ al: a }); return; }
     if (typing) { if (t.isContentEditable && mod && ['b', 'i', 'u'].includes(k)) return; if (mod && k === 'z' && !t.isContentEditable) { /* let inputs undo themselves */ } return; }
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
     else if (mod && k === 'y') { e.preventDefault(); redo(); }
@@ -153,6 +167,12 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     else if (mod && k === 'v') { /* paste event handles pictures and text */ }
     else if (mod && k === 'd') { e.preventDefault(); duplicateSelection(); }
     else if (mod && k === 'a') { e.preventDefault(); select(S.slide.els.filter((x) => !x.hide).map((x) => x.id)); }
+    else if (mod && k === 'g') { e.preventDefault(); if (e.shiftKey) ungroupSelection(); else groupSelection(); }
+    else if (mod && e.shiftKey && k === 'c') { e.preventDefault(); if (copyFormat()) toast('Format copied. Select something and press Ctrl+Shift+V.'); }
+    else if (mod && e.shiftKey && k === 'v') { e.preventDefault(); pasteFormat(); }
+    else if (mod && e.shiftKey && k === 'd') { e.preventDefault(); duplicateSlide(); }
+    else if (mod && e.shiftKey && e.key === 'ArrowUp') { e.preventDefault(); moveSlide(S.cur, S.cur - 1); goSlide(S.cur - 1); }
+    else if (mod && e.shiftKey && e.key === 'ArrowDown') { e.preventDefault(); moveSlide(S.cur, S.cur + 1); goSlide(S.cur + 1); }
     else if (mod && k === 'm') { e.preventDefault(); addSlide(newSlide({ ...slideFromLayout('content', S.deck) })); }
     else if (mod && ['b', 'i', 'u'].includes(k)) { e.preventDefault(); toggleRun(k as 'b'); }
     else if (mod && e.key === ']') { e.preventDefault(); reorder(e.shiftKey ? 'front' : 'forward'); } else if (mod && e.key === '[') { e.preventDefault(); reorder(e.shiftKey ? 'back' : 'backward'); }

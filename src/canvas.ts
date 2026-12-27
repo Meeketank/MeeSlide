@@ -197,10 +197,11 @@ export class Canvas {
     tx.addEventListener('paste', (pe) => { pe.preventDefault(); const t = pe.clipboardData?.getData('text/plain') ?? ''; document.execCommand('insertText', false, t); });
     tx.addEventListener('keydown', (ke) => { if (ke.key === 'Escape') { ke.stopPropagation(); this.stopEdit(); } else if ((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'enter') { this.stopEdit(); } });
     tx.addEventListener('input', () => { commitKey++; });
+    this.selOff?.(); const keep = () => { const r = getSelection(); if (r && r.rangeCount && tx.contains(r.anchorNode)) this.saved = r.getRangeAt(0).cloneRange(); }; document.addEventListener('selectionchange', keep); this.selOff = () => document.removeEventListener('selectionchange', keep); this.saved = null;
     this.editing = { id, node: tx }; this.paintOv(); this.onEditState?.(true);
   }
   stopEdit() {
-    const ed = this.editing; if (!ed) return; this.editing = null;
+    const ed = this.editing; if (!ed) return; this.editing = null; this.selOff?.(); this.saved = null;
     const e = this.el(ed.id);
     if (e) {
       const before = JSON.stringify(e.paras);
@@ -211,7 +212,13 @@ export class Canvas {
     this.onEditState?.(false); this.render();
   }
   /** Run a formatting command on the selected text while editing. */
-  exec(cmd: string, val?: string) { if (!this.editing) return false; this.editing.node.focus(); document.execCommand(cmd, false, val); return true; }
+  /** Sets the font size of the selected words, in slide pixels. */
+  private saved: Range | null = null; private selOff?: () => void;
+  /** True when words are selected in the text being edited (even if focus is in the side panel). */
+  hasSel() { return !!this.editing && !!this.saved && !this.saved.collapsed; }
+  private back() { const n = this.editing!.node; n.focus(); const g = getSelection()!; if (this.saved && !(g.rangeCount && n.contains(g.anchorNode) && !g.isCollapsed)) { g.removeAllRanges(); g.addRange(this.saved); } return n; }
+  setSize(px: number) { if (!this.editing) return false; const n = this.back(); document.execCommand('fontSize', false, '7'); n.querySelectorAll<HTMLElement>('font[size="7"], span[style*="xxx-large"]').forEach((x) => { x.removeAttribute('size'); x.style.fontSize = px + 'px'; }); return true; }
+  exec(cmd: string, val?: string) { if (!this.editing) return false; this.back(); document.execCommand(cmd, false, val); return true; }
   resolveFits() { this.slideEl?.querySelectorAll<HTMLElement>('.el').forEach((n) => { const e = this.el(n.dataset.id!); if (e) fitText(n, e); }); }
 }
 let commitKey = 0; void commitKey;
@@ -227,7 +234,7 @@ export function parseTx(tx: HTMLElement, e: El): Para[] {
     const walk = (n: Node) => {
       if (n.nodeType === 3) {
         const t = n.textContent ?? ''; if (!t) return;
-        const run: Run = { t }; let u = false, s = false, i = false, b = false, c = '', hl = '';
+        const run: Run = { t }; let u = false, s = false, i = false, b = false, c = '', hl = '', z = 0, f = '', v = '';
         for (let p = n.parentElement; p && p !== tx; p = p.parentElement) {
           if (p.classList.contains('p') && p.parentElement === tx) break;
           const cs = getComputedStyle(p), dec = cs.textDecorationLine;
@@ -235,9 +242,12 @@ export function parseTx(tx: HTMLElement, e: El): Para[] {
           if (cs.fontStyle === 'italic') i = true;
           if ((parseInt(cs.fontWeight) || 400) >= 600 && baseW < 600) b = true;
           if (!c && cs.color !== baseC && p.style.color) c = toHex(cs.color);
+          if (p.tagName === 'SUP' || p.style.verticalAlign === 'super') v = 'sup'; else if (p.tagName === 'SUB' || p.style.verticalAlign === 'sub') v = 'sub';
+          if (!z && /px$/.test(p.style.fontSize)) z = Math.round(parseFloat(p.style.fontSize));
+          if (!f && p.style.fontFamily) f = p.style.fontFamily.split(',')[0]!.replace(/["']/g, '').trim();
           if (!hl && p.style.backgroundColor && p.style.backgroundColor !== 'transparent') hl = toHex(cs.backgroundColor);
         }
-        if (b) run.b = true; if (i) run.i = true; if (u) run.u = true; if (s) run.s = true; if (c && !e.tgrad) run.c = c; if (hl) run.hl = hl;
+        if (b) run.b = true; if (i) run.i = true; if (u) run.u = true; if (s) run.s = true; if (c && !e.tgrad) run.c = c; if (hl) run.hl = hl; if (z) run.z = z; if (f) run.f = f; if (v) run.v = v as 'sup';
         runs.push(run); return;
       }
       if (n.nodeName === 'BR') { runs.push({ t: '' }); return; }
@@ -266,7 +276,7 @@ export function parseTx(tx: HTMLElement, e: El): Para[] {
 }
 function mergeRuns(rs: Run[]): Run[] {
   const o: Run[] = [];
-  for (const r of rs) { const l = o[o.length - 1]; if (l && l.b === r.b && l.i === r.i && l.u === r.u && l.s === r.s && l.c === r.c && l.hl === r.hl && l.z === r.z && l.f === r.f) l.t += r.t; else o.push({ ...r }); }
+  for (const r of rs) { const l = o[o.length - 1]; if (l && l.b === r.b && l.i === r.i && l.u === r.u && l.s === r.s && l.c === r.c && l.hl === r.hl && l.z === r.z && l.f === r.f && l.v === r.v) l.t += r.t; else o.push({ ...r }); }
   return o;
 }
 void hexToRgb;

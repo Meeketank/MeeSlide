@@ -2,7 +2,7 @@
 // Colours may be a CSS colour or a theme token like "th:a1" (so changing the theme recolours the deck).
 
 export type Paint = string | { g: string[]; a: number } | null;
-export type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; c?: string; z?: number; f?: string; hl?: string };
+export type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; c?: string; z?: number; f?: string; hl?: string; v?: 'sup' | 'sub' };
 export type Para = { runs: Run[]; al?: 'l' | 'c' | 'r' | 'j'; bul?: 'dot' | 'num' | 'dash' | 'check' | null; lvl?: number };
 export type Stroke = { c: string; w: number; dash?: 'solid' | 'dash' | 'dot' } | null;
 export type Shadow = { x: number; y: number; b: number; c: string } | null;
@@ -21,7 +21,7 @@ export interface El {
   k: Kind;
   x: number; y: number; w: number; h: number; r: number;
   name?: string;
-  lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean;
+  lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean; grp?: string;
   op?: number;
   fill?: Paint;
   stroke?: Stroke;

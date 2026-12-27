@@ -47,7 +47,11 @@ function restore(js: string) {
   S.dirty = true; emit('deck'); emit('slide'); emit('sel'); emit('change'); scheduleSave();
 }
 
-export function select(ids: string[]) { S.sel = ids; emit('sel'); }
+export function select(ids: string[]) {
+  // a click on one member of a group takes the whole group
+  const gs = new Set(S.slide?.els.filter((e) => e.grp && ids.includes(e.id)).map((e) => e.grp)); if (gs.size) ids = [...new Set([...ids, ...S.slide.els.filter((e) => gs.has(e.grp)).map((e) => e.id)])];
+  S.sel = ids; emit('sel');
+}
 export function goSlide(i: number) { const n = Math.max(0, Math.min(S.deck.slides.length - 1, i)); if (n === S.cur) return; S.cur = n; S.sel = []; emit('slide'); emit('sel'); }
 
 // ---- slide actions -----------------------------------------------------------------

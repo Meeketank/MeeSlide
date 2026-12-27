@@ -97,21 +97,31 @@ export class Inspector {
     const num = (label: string, v: number, key: 'x' | 'y' | 'w' | 'h' | 'r') => h('label.n', h('span', label), h('input', { type: 'number', value: String(Math.round(v)), onchange: (ev: Event) => { let x = +(ev.target as HTMLInputElement).value || 0; if (key === 'w' || key === 'h') x = Math.max(8, x); setProps({ [key]: x } as Partial<El>, 'geo'); } }));
     return sec('Position and size', h('div.ngrid', num('X', e.x, 'x'), num('Y', e.y, 'y'), num('W', e.w, 'w'), num('H', e.h, 'h'), num('Angle', e.r, 'r')));
   }
+  /** Font size: a number box with steppers and presets. Changes the selected words while editing, else the whole box. */
+  setSize(px: number) { px = Math.max(6, Math.min(400, Math.round(px))); if (this.cv.hasSel()) this.cv.setSize(px); else setProps({ size: px }, 'size'); }
+  script(v: 'sup' | 'sub') { if (this.cv.editing) this.cv.exec(v === 'sup' ? 'superscript' : 'subscript'); else { const rs = S.els().flatMap(allRuns); const on = !rs.every((r) => r.v === v); rs.forEach((r) => { if (on) r.v = v; else delete r.v; }); commit('script'); } }
+  private sizeRow(e: El) {
+    const cur = Math.round(e.size ?? 32);
+    const inp = h('input', { type: 'number', min: 6, max: 400, value: String(cur), 'aria-label': 'Font size', onchange: () => this.setSize(Number(inp.value) || cur) });
+    const pre = h('select', { 'aria-label': 'Size presets', onchange: (ev: Event) => { const v = Number((ev.target as HTMLSelectElement).value); if (v) this.setSize(v); (ev.target as HTMLSelectElement).value = ''; } }, h('option', { value: '' }, 'Presets'), ...[8, 10, 12, 14, 18, 24, 28, 32, 36, 44, 54, 72, 96, 120, 160, 200].map((n) => h('option', { value: String(n) }, String(n))));
+    return h('div.sizerow', h('span', 'Size'), h('button.ib', { title: 'Smaller (Ctrl+Shift+<)', onclick: () => this.setSize((Number(inp.value) || cur) - (cur > 48 ? 4 : 2)) }, '−'), inp, h('button.ib', { title: 'Bigger (Ctrl+Shift+>)', onclick: () => this.setSize((Number(inp.value) || cur) + (cur >= 48 ? 4 : 2)) }, '+'), pre);
+  }
   private textSec(els: El[]) {
     const e = els.find((x) => x.paras) ?? els[0]!;
     const withText = els.filter((x) => x.k === 'text' || x.k === 'shape');
-    const sel = h('select', { 'aria-label': 'Font', onchange: (ev: Event) => setProps({ font: (ev.target as HTMLSelectElement).value }) }, ...FONTS.map((f) => h('option', { value: f.v, selected: (e.font ?? 'body') === f.v }, f.label)));
+    const sel = h('select', { 'aria-label': 'Font', onchange: (ev: Event) => { const v = (ev.target as HTMLSelectElement).value; if (this.cv.hasSel() && v !== 'body' && v !== 'head') this.cv.exec('fontName', v); else setProps({ font: v }); } }, ...FONTS.map((f) => h('option', { value: f.v, selected: (e.font ?? 'body') === f.v }, f.label)));
     const runs = withText.flatMap(allRuns);
     const all = (k: 'b' | 'i' | 'u' | 's') => runs.length > 0 && runs.every((r) => r[k]);
     const tb = (i: string, t: string, k: 'b' | 'i' | 'u' | 's') => h('button.ib' + (all(k) ? '.on' : ''), { title: t, 'aria-label': t, onclick: () => { if (this.cv.editing) { this.cv.exec({ b: 'bold', i: 'italic', u: 'underline', s: 'strikeThrough' }[k]); } else toggleRun(k); } }, ic(i, 17));
     const al = (i: string, t: string, a: 'l' | 'c' | 'r' | 'j') => h('button.ib', { title: t, 'aria-label': t, onclick: () => { if (this.cv.editing) this.cv.exec({ l: 'justifyLeft', c: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[a]); else setParaProps({ al: a }); } }, ic(i, 17));
     const bul = (i: string, t: string, k: 'dot' | 'num' | null) => h('button.ib', { title: t, 'aria-label': t, onclick: () => { const on = withText[0]!.paras?.every((p) => p.bul === k); setParaProps({ bul: on ? null : k }); } }, ic(i, 17));
-    const colour = colorBtn('Text colour', e.color ?? 'th:text', (c) => { if (this.cv.editing && !window.getSelection()?.isCollapsed) this.cv.exec('foreColor', col(c, themeOf(S.deck)).slice(0, 7)); else { setProps({ color: c }); withText.forEach((x) => allRuns(x).forEach((r) => delete r.c)); commit(); } });
+    const colour = colorBtn('Text colour', e.color ?? 'th:text', (c) => { if (this.cv.hasSel()) this.cv.exec('foreColor', col(c, themeOf(S.deck)).slice(0, 7)); else { setProps({ color: c }); withText.forEach((x) => allRuns(x).forEach((r) => delete r.c)); commit(); } });
     const hl = colorBtn('Highlight', undefined, (c) => { if (this.cv.editing) this.cv.exec('hiliteColor', col(c, themeOf(S.deck)).slice(0, 7)); else { withText.forEach((x) => allRuns(x).forEach((r) => { if (c) r.hl = c; else delete r.hl; })); commit(); } }, { none: true });
     const styles = h('div.chips', ...TEXT_STYLES.map((s) => h('button.chip', { onclick: () => { const p = clone(s.p); if (s.name === 'Plain') { p.color = 'th:text'; } setProps({ ...p, tgrad: s.p.tgrad ? [...s.p.tgrad] : undefined }, 'tstyle'); if (!s.p.tgrad) withText.forEach((x) => { delete x.tgrad; }); commit(); } }, s.name)));
     return sec('Text', h('div.row2', sel), h('div.btns', tb('bold', 'Bold', 'b'), tb('italic', 'Italic', 'i'), tb('underline', 'Underline', 'u'), tb('strike', 'Strikethrough', 's'), colour, hl),
       h('div.btns', al('alignl', 'Align left', 'l'), al('alignc', 'Centre', 'c'), al('alignr', 'Align right', 'r'), al('alignj', 'Justify', 'j'), bul('list', 'Bullets', 'dot'), bul('listn', 'Numbers', 'num')),
-      slider('Size', Math.round(e.size ?? 32), 8, 260, 1, (v) => setProps({ size: v }, 'size'), 'px'),
+      this.sizeRow(e),
+      h('div.btns', h('button.ib', { title: 'Superscript (Ctrl+.)', onclick: () => this.script('sup') }, 'x²'), h('button.ib', { title: 'Subscript (Ctrl+,)', onclick: () => this.script('sub') }, 'x₂')),
       slider('Line spacing', e.lh ?? 1.2, 0.8, 2.4, 0.05, (v) => setProps({ lh: v }, 'lh')), slider('Letter spacing', e.ls ?? 0, -0.1, 0.5, 0.01, (v) => setProps({ ls: v }, 'ls'), 'em'),
       row('Vertical', seg([{ v: 't', label: 'Top' }, { v: 'm', label: 'Middle' }, { v: 'b', label: 'Bottom' }], e.va ?? 't', (v) => setProps({ va: v }))),
       h('label.chk', h('input', { type: 'checkbox', checked: !!e.auto, onchange: (ev: Event) => setProps({ auto: (ev.target as HTMLInputElement).checked }) }), 'Shrink text to fit the box'),

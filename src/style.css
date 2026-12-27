@@ -160,3 +160,4 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
 }
 .tcats { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; } .chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--text); } .chip.on { background: var(--acc); color: #fff; border-color: var(--acc); }
 .tph { width: 100%; aspect-ratio: 16/9; border-radius: 8px; background: var(--acc-soft); }
+.sizerow { display: flex; align-items: center; gap: 6px; } .sizerow span { font-size: 12px; color: var(--muted); width: 34px; } .sizerow input { width: 56px; text-align: center; } .sizerow select { flex: 1; min-width: 0; }
