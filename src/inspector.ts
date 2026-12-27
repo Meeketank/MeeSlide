@@ -121,6 +121,7 @@ export class Inspector {
     return sec('Text', h('div.row2', sel), h('div.btns', tb('bold', 'Bold', 'b'), tb('italic', 'Italic', 'i'), tb('underline', 'Underline', 'u'), tb('strike', 'Strikethrough', 's'), colour, hl),
       h('div.btns', al('alignl', 'Align left', 'l'), al('alignc', 'Centre', 'c'), al('alignr', 'Align right', 'r'), al('alignj', 'Justify', 'j'), bul('list', 'Bullets', 'dot'), bul('listn', 'Numbers', 'num')),
       this.sizeRow(e),
+      row('Columns', seg([{ v: '1', label: '1' }, { v: '2', label: '2' }, { v: '3', label: '3' }, { v: '4', label: '4' }], String(e.cols ?? 1), (v) => setProps({ cols: Number(v) }, 'cols'))),
       h('div.btns', h('button.ib', { title: 'Superscript (Ctrl+.)', onclick: () => this.script('sup') }, 'x²'), h('button.ib', { title: 'Subscript (Ctrl+,)', onclick: () => this.script('sub') }, 'x₂')),
       slider('Line spacing', e.lh ?? 1.2, 0.8, 2.4, 0.05, (v) => setProps({ lh: v }, 'lh')), slider('Letter spacing', e.ls ?? 0, -0.1, 0.5, 0.01, (v) => setProps({ ls: v }, 'ls'), 'em'),
       row('Vertical', seg([{ v: 't', label: 'Top' }, { v: 'm', label: 'Middle' }, { v: 'b', label: 'Bottom' }], e.va ?? 't', (v) => setProps({ va: v }))),
@@ -248,6 +249,8 @@ export class Inspector {
       h('div.btns', h('button.btn.sm', { onclick: () => void this.tryTransition() }, '▶ Try it'), h('button.btn.sm', { onclick: () => { d.slides.forEach((x) => { x.tr = clone(s.tr); }); commit(); toast('Transition applied to every slide.'); } }, 'Use on all slides'))));
     b.append(sec('Layout', this.layoutGrid()));
     b.append(sec('Slide options', h('label.chk', h('input', { type: 'checkbox', checked: !!s.hide, onchange: (ev: Event) => { s.hide = (ev.target as HTMLInputElement).checked; commit(); } }), 'Hide this slide while presenting'),
+      row('Slide numbers', h('input', { type: 'checkbox', checked: !!S.deck.foot?.num, onchange: (ev: Event) => { S.deck.foot = { ...S.deck.foot, num: (ev.target as HTMLInputElement).checked }; commit('foot'); } })),
+      row('Footer text', h('input', { value: S.deck.foot?.text ?? '', placeholder: 'Shown on every slide', onchange: (ev: Event) => { S.deck.foot = { ...S.deck.foot, text: (ev.target as HTMLInputElement).value }; commit('foot'); } })),
       row('Slide size', h('select', { onchange: (ev: Event) => this.resize((ev.target as HTMLSelectElement).value) }, ...Object.entries(SIZES).map(([k, v]) => h('option', { value: k, selected: v.w === d.w && v.h === d.h }, v.label))))));
   }
   async tryTransition() {

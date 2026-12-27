@@ -195,7 +195,7 @@ export class Canvas {
     tx.focus({ preventScroll: true });
     const sel = getSelection()!; const rg = document.createRange(); rg.selectNodeContents(tx); if (!selectAll) rg.collapse(false); sel.removeAllRanges(); sel.addRange(rg);
     tx.addEventListener('paste', (pe) => { pe.preventDefault(); const t = pe.clipboardData?.getData('text/plain') ?? ''; document.execCommand('insertText', false, t); });
-    tx.addEventListener('keydown', (ke) => { if (ke.key === 'Escape') { ke.stopPropagation(); this.stopEdit(); } else if ((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'enter') { this.stopEdit(); } });
+    tx.addEventListener('keydown', (ke) => { if (ke.key === 'Tab') { ke.preventDefault(); const g = getSelection(); let n: Node | null = g?.anchorNode ?? null; while (n && n.parentNode !== tx) n = n.parentNode; if (n instanceof HTMLElement) { const l = Math.max(0, Math.min(5, (Number(n.dataset.lvl) || 0) + (ke.shiftKey ? -1 : 1))); n.dataset.lvl = String(l); if (!l) delete n.dataset.lvl; n.style.marginLeft = l * parseFloat(getComputedStyle(tx).fontSize) * 1.1 + 'px'; } } else if (ke.key === 'Escape') { ke.stopPropagation(); this.stopEdit(); } else if ((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'enter') { this.stopEdit(); } });
     tx.addEventListener('input', () => { commitKey++; });
     this.selOff?.(); const keep = () => { const r = getSelection(); if (r && r.rangeCount && tx.contains(r.anchorNode)) this.saved = r.getRangeAt(0).cloneRange(); }; document.addEventListener('selectionchange', keep); this.selOff = () => document.removeEventListener('selectionchange', keep); this.saved = null;
     this.editing = { id, node: tx }; this.paintOv(); this.onEditState?.(true);

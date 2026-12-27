@@ -7,7 +7,7 @@ import { buildLibrary, type LibTab } from './library';
 import { setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, addHeading, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, toggleRun } from './actions';
 import { LAYOUTS, slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
-import { newSlide, SIZES, newDeck } from './model';
+import { newSlide, SIZES, newDeck, uid } from './model';
 import { thumb } from './render';
 import { startShow } from './show';
 import { modal, popover } from './ui';
@@ -81,6 +81,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const notes = h('textarea.notes', { placeholder: 'Speaker notes for this slide. Only you see them, in the presenter notes.', 'aria-label': 'Speaker notes', rows: 3, oninput: () => { S.slide.notes = notes.value; commit('notes'); } });
   const zoomTxt = h('span.zoomtxt', 'Fit');
   const status = h('div.status', h('span', { id: 'cnt' }, ''), h('span.sp'),
+    h('button.ib', { title: 'Comments for this slide', 'aria-label': 'Comments', onclick: () => commentsDialog() }, ic('note', 16), h('span.lbl', ' Comments')),
     h('button.ib', { title: 'Notes', 'aria-label': 'Toggle notes', onclick: () => notesBox.classList.toggle('closed') }, ic('note', 16), h('span.lbl', ' Notes')),
     h('button.ib', { title: 'Grid', 'aria-label': 'Toggle grid', onclick: () => { cv.grid = !cv.grid; cv.render(); } }, ic('grid', 16)),
     h('button.ib', { title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => cv.setZoom(cv.scale * 0.85) }, '−'), zoomTxt, h('button.ib', { title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => cv.setZoom(cv.scale * 1.18) }, '+'), h('button.ib.txt', { title: 'Fit to window', onclick: () => cv.setZoom('fit') }, 'Fit'),
@@ -140,6 +141,11 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   }
 
   // ---- keyboard ---------------------------------------------------------------------------------------
+  function commentsDialog() {
+    const list = h('div.cmts'); const inp = h('textarea', { placeholder: 'Write a comment for this slide', rows: 2, 'aria-label': 'New comment' });
+    const draw = () => { list.replaceChildren(...(S.slide.cmts ?? []).map((c) => h('div.cmt', h('p', c.t), h('small', new Date(c.at).toLocaleString()), h('button.ib', { 'aria-label': 'Delete comment', onclick: () => { S.slide.cmts = (S.slide.cmts ?? []).filter((x) => x.id !== c.id); commit('cmt'); draw(); } }, '×'))), ...((S.slide.cmts ?? []).length ? [] : [h('p.hint', 'No comments yet. Comments stay in the file and are not shown when presenting.')])); };
+    draw(); modal('Comments', h('div', list, inp, h('div.btns', h('button.btn.pri', { onclick: () => { const t = inp.value.trim(); if (!t) return; (S.slide.cmts ??= []).push({ id: uid('c'), t, at: Date.now() }); inp.value = ''; commit('cmt'); draw(); } }, 'Add comment'))));
+  }
   function findDialog() {
     const f = h('input', { placeholder: 'Find', 'aria-label': 'Find' }), r = h('input', { placeholder: 'Replace with', 'aria-label': 'Replace with' }), mc = h('input', { type: 'checkbox' });
     const out = h('p.hint', 'Type to count matches.');

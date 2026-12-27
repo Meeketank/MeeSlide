@@ -21,7 +21,7 @@ export interface El {
   k: Kind;
   x: number; y: number; w: number; h: number; r: number;
   name?: string;
-  lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean; grp?: string;
+  cols?: number; lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean; grp?: string;
   op?: number;
   fill?: Paint;
   stroke?: Stroke;
@@ -49,7 +49,7 @@ export type FxId = string;
 export interface Anim { id: string; el: string; kind: 'in' | 'emph' | 'out'; fx: FxId; trig: 'click' | 'with' | 'after'; dur: number; delay: number; ease: string; by?: 'all' | 'word' | 'letter'; rep?: number }
 export interface Transition { fx: string; dur: number; dir?: 'l' | 'r' | 'u' | 'd'; auto?: number | null }
 export interface Bg { paint: Paint; fx?: string; fxc?: string[]; img?: string; own?: boolean }
-export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; anims: Anim[]; layout?: string; name?: string }
+export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; cmts?: { id: string; t: string; at: number }[]; anims: Anim[]; layout?: string; name?: string }
 
 export interface Theme {
   id: string; name: string; mood: string;
@@ -63,6 +63,7 @@ export interface Deck {
   v: 1; id: string; title: string; w: number; h: number; theme: string;
   slides: Slide[]; created: number; modified: number; drive?: { id: string } | null;
   customTheme?: Theme | null;
+  foot?: { num?: boolean; text?: string; skipFirst?: boolean };
 }
 
 let n = 0;

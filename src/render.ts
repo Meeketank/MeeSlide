@@ -59,7 +59,7 @@ export function buildText(e: El, t: Theme): HTMLElement {
   const tx = document.createElement('div'); tx.className = 'tx';
   const size = e.size ?? 32;
   const head = e.font === 'head';
-  tx.style.cssText = `font-family:${fontOf(e.font, t)};font-size:${size}px;font-weight:${head ? t.headW : 400};color:${col(e.color ?? 'th:text', t)};line-height:${e.lh ?? 1.2};letter-spacing:${e.ls ?? 0}em;${e.caps || (head && t.caps && e.caps !== false) ? 'text-transform:uppercase;' : ''}`;
+  tx.style.cssText = `font-family:${fontOf(e.font, t)};font-size:${size}px;font-weight:${head ? t.headW : 400};color:${col(e.color ?? 'th:text', t)};${e.cols && e.cols > 1 ? `column-count:${e.cols};column-gap:${Math.round(size)}px;` : ''}line-height:${e.lh ?? 1.2};letter-spacing:${e.ls ?? 0}em;${e.caps || (head && t.caps && e.caps !== false) ? 'text-transform:uppercase;' : ''}`;
   if (e.tgrad) tx.style.cssText += `background:linear-gradient(90deg,${e.tgrad.map((c) => col(c, t)).join(',')});-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;`;
   if (e.tstroke) tx.style.cssText += `-webkit-text-stroke:${e.tstroke.w}px ${col(e.tstroke.c, t)};paint-order:stroke fill;`;
   if (e.tshadow) tx.style.textShadow = `${e.tshadow.x}px ${e.tshadow.y}px ${e.tshadow.b}px ${col(e.tshadow.c, t)}`;
@@ -216,6 +216,8 @@ export function renderSlide(s: Slide, deck: Deck, o: RenderOpts = {}): HTMLEleme
   root.append(bgLayer(s.bg, t, o.still));
   const layer = document.createElement('div'); layer.className = 'sl-els'; root.append(layer);
   for (const e of s.els) layer.append(renderEl(e, deck, o.still));
+  const idx = deck.slides.indexOf(s), ft = deck.foot;
+  if (ft && (ft.num || ft.text) && !(ft.skipFirst && idx === 0)) { const f = document.createElement('div'); f.className = 'sl-foot'; const fs = Math.round(deck.h / 34); f.style.cssText = `position:absolute;left:${fs * 2}px;right:${fs * 2}px;bottom:${fs * 0.8}px;display:flex;justify-content:space-between;font:600 ${fs}px Inter Variable,sans-serif;color:${col('th:mute', t)};pointer-events:none;opacity:.85`; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = ft.text ?? ''; b.textContent = ft.num ? String(idx + 1) : ''; f.append(a, b); root.append(f); }
   if (o.fit !== false) requestAnimationFrame(() => s.els.forEach((e) => { if (e.k === 'text' && e.auto) { const n = layer.querySelector<HTMLElement>(`[data-id="${e.id}"]`); if (n) fitText(n, e); } }));
   return root;
 }
