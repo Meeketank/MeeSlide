@@ -7,7 +7,7 @@ import { align, addAnim, allRuns, applyLayout, deleteSelection, distribute, dupl
 import { colorBtn, modal, paintBtn, seg, slider } from './ui';
 import { FX, EASES, TRANSITIONS, fxById, previewSlide } from './anim';
 import { THEMES, col, themeById, themeOf } from './themes';
-import { ILLUSTRATIONS } from './illustrations';
+import { ILL_STYLES, ILLUSTRATIONS } from './illustrations';
 import { SHAPE_LIST } from './shapes';
 import { LAYOUTS } from './layouts';
 import { defaultChart } from './charts';
@@ -162,6 +162,7 @@ export class Inspector {
   private illSec(e: El) {
     const loops = ['none', 'float', 'spin', 'pulse', 'beat', 'wiggle', 'bounce', 'fly'];
     return sec('Illustration', h('select', { onchange: (ev: Event) => setProps({ ill: (ev.target as HTMLSelectElement).value }) }, ...ILLUSTRATIONS.map((i) => h('option', { value: i.id, selected: e.ill === i.id }, i.name))),
+      row('Look', h('select', { 'aria-label': 'Illustration look', onchange: (ev: Event) => setProps({ ills: (ev.target as HTMLSelectElement).value }, 'ills') }, ...ILL_STYLES.map((o) => h('option', { value: o.id, selected: (e.ills ?? 'sticker') === o.id }, o.label)))),
       h('div.btns', colorBtn('Colour 1', e.c1, (c) => setProps({ c1: c })), colorBtn('Colour 2', e.c2, (c) => setProps({ c2: c })), colorBtn('Colour 3', e.c3, (c) => setProps({ c3: c }))),
       row('Always moving', h('select', { onchange: (ev: Event) => setProps({ loop: (ev.target as HTMLSelectElement).value }) }, ...loops.map((l) => h('option', { value: l, selected: (e.loop ?? 'none') === l }, l === 'none' ? 'Still' : l[0]!.toUpperCase() + l.slice(1))))),
       h('p.hint', 'Pieces of the picture, like flames, stars and rays, move on their own while the slide is open.'));

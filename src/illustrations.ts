@@ -93,9 +93,20 @@ export const ILLUSTRATIONS: Illustration[] = [
 ];
 export const illById = (id: string) => ILLUSTRATIONS.find((i) => i.id === id);
 
-export function illSvg(id: string, a: string, b: string, c: string, cls = ''): string {
+export const ILL_STYLES: { id: string; label: string }[] = [{ id: 'sticker', label: 'Sticker (outlined)' }, { id: 'flat', label: 'Flat colour' }, { id: 'line', label: 'Line art' }, { id: 'neon', label: 'Neon glow' }, { id: 'soft', label: 'Soft shadow' }, { id: 'mono', label: 'One colour' }];
+/** Redraws an illustration in another look by rewriting its fills and outlines. */
+function restyle(art: string, style: string, a: string): string {
+  const OUT = /stroke="#1f1b3a"/g, FILL = /fill="(?!none)[^"]*"/g;
+  if (style === 'flat') return art.replace(OUT, 'stroke="none"');
+  if (style === 'soft') return `<g style="filter:drop-shadow(0 4px 5px rgba(0,0,0,.3))">${art.replace(OUT, 'stroke="none"')}</g>`;
+  if (style === 'mono') return art.replace(OUT, 'stroke="none"').replace(/fill="#ffffff"/g, `fill="${a}" fill-opacity=".25"`).replace(/fill="(?!none)(?!#ffffff)[^"]*"/g, `fill="${a}"`);
+  const line = art.replace(FILL, 'fill="none"').replace(OUT, `stroke="${a}"`).replace(/stroke-width="2\.6"/g, 'stroke-width="3.4"');
+  return style === 'neon' ? `<g style="filter:drop-shadow(0 0 2px ${a}) drop-shadow(0 0 7px ${a})">${line}</g>` : line;
+}
+export function illSvg(id: string, a: string, b: string, c: string, cls = '', style = 'sticker'): string {
   const il = illById(id); if (!il) return '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%" class="ill ${cls}" overflow="visible">${il.art(a, b, c)}</svg>`;
+  const art = il.art(a, b, c);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%" class="ill ${cls}" overflow="visible">${style === 'sticker' ? art : restyle(art, style, a)}</svg>`;
 }
 
 export const STICKERS = ['✨', '🔥', '💖', '😎', '🚀', '🎉', '💯', '🌈', '⭐', '👀', '🧠', '💡', '🎯', '📈', '🏆', '🎮', '🎧', '📸', '🍕', '🧋', '🌸', '🦄', '🐱', '🐶', '👾', '🤖', '⚡', '🌙', '☀️', '☁️', '💎', '👑', '🪩', '🫶', '🙌', '👏', '🤝', '✅', '❌', '❓', '❗', '➡️', '💬', '🔔', '🔒', '🌍', '📚', '✏️', '🎨', '🎬', '🎵', '🏀', '⚽', '🧩', '🪄', '🫧', '🍓', '🍑', '🥑', '🌮', '🍿', '🧁', '🛹', '🪐', '🛸', '🧬', '🔬', '💼', '📌', '🗓️', '⏰', '💸', '🧾', '🏠', '🚗', '✈️', '🌱', '🌊', '🔮', '🎁', '🎈', '🥳', '😂', '😍', '🥹', '🤯', '😴', '🫡', '🤌'];

@@ -37,7 +37,7 @@ export interface El {
   tshadow?: Shadow;
   caps?: boolean;
   src?: string; fit?: 'cover' | 'contain' | 'fill'; crop?: [number, number, number, number]; filter?: ImageFilter; mask?: ShapeKind; alt?: string;
-  ill?: string; c1?: string; c2?: string; c3?: string; loop?: string;
+  ill?: string; ills?: string; c1?: string; c2?: string; c3?: string; loop?: string;
   table?: Table;
   chart?: Chart;
   url?: string;                // link, or embed address
@@ -76,7 +76,6 @@ export const SIZES: Record<string, { w: number; h: number; label: string }> = {
   wide: { w: 1280, h: 720, label: 'Widescreen 16:9' },
   std: { w: 960, h: 720, label: 'Standard 4:3' },
   square: { w: 1000, h: 1000, label: 'Square 1:1' },
-  story: { w: 720, h: 1280, label: 'Story 9:16 (phone)' },
   a4: { w: 1122, h: 794, label: 'A4 landscape' },
   ultra: { w: 1440, h: 600, label: 'Ultra wide 21:9' },
 };

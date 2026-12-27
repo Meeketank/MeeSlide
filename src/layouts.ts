@@ -77,7 +77,18 @@ export function pickIllustration(text: string, skip = 0): string {
 }
 
 /** Turns a plain outline into a styled deck: "# Title" starts a slide, "- point" adds bullets, "> quote" makes a quote slide. */
-export function deckFromOutline(src: string, themeId = 'aurora', size = 'wide', title?: string): Deck {
+export interface OutlineLook { flavor?: number; hero?: string; ills?: string; title?: number }
+/** Rearranges the title slide so decks do not all open the same way. */
+function titleVariant(s: Slide, d: Deck, v: number) {
+  const [blob, hero, title, sub] = s.els as [El, El, El, El]; if (!v || !blob || !hero || !title || !sub) return;
+  const set = (e: El, x: number, y: number, w: number, h: number) => { e.x = Math.round(x); e.y = Math.round(y); e.w = Math.round(w); e.h = Math.round(h); };
+  const W = d.w, H = d.h, centre = () => [title, sub].forEach((e) => e.paras?.forEach((p) => { p.al = 'c'; }));
+  if (v === 1) { set(blob, W * 0.5 - H * 0.26, -H * 0.12, H * 0.52, H * 0.52); set(hero, W * 0.5 - H * 0.15, H * 0.04, H * 0.3, H * 0.3); set(title, W * 0.1, H * 0.34, W * 0.8, H * 0.28); set(sub, W * 0.15, H * 0.64, W * 0.7, H * 0.12); centre(); }
+  else if (v === 2) { set(blob, -W * 0.1, H * 0.05, W * 0.5, H * 0.9); set(hero, W * 0.06, H * 0.22, H * 0.55, H * 0.55); set(title, W * 0.52, H * 0.28, W * 0.43, H * 0.28); set(sub, W * 0.52, H * 0.58, W * 0.4, H * 0.12); title.size = Math.round(H * 0.1); }
+  else if (v === 3) { set(title, W * 0.07, H * 0.08, W * 0.86, H * 0.26); set(sub, W * 0.07, H * 0.36, W * 0.7, H * 0.1); set(blob, W * 0.3, H * 0.5, W * 0.75, H * 0.65); set(hero, W * 0.62, H * 0.48, H * 0.46, H * 0.46); }
+  else if (v === 4) { blob.shape = 'rect'; blob.op = 1; set(blob, W * 0.62, 0, W * 0.38, H); set(hero, W * 0.62 + (W * 0.38 - H * 0.5) / 2, H * 0.25, H * 0.5, H * 0.5); set(title, W * 0.06, H * 0.26, W * 0.52, H * 0.3); set(sub, W * 0.06, H * 0.58, W * 0.5, H * 0.12); title.size = Math.round(H * 0.105); }
+}
+export function deckFromOutline(src: string, themeId = 'aurora', size = 'wide', title?: string, look: OutlineLook = {}): Deck {
   const d = newDeck(title ?? 'Untitled deck', themeId, size);
   const lines = src.replace(/\r/g, '').split('\n');
   type Blk = { title: string; items: string[]; quote?: string; notes: string[] };
@@ -94,7 +105,7 @@ export function deckFromOutline(src: string, themeId = 'aurora', size = 'wide', 
   blocks.forEach((b, i) => {
     let s: Slide;
     const last = i === blocks.length - 1 && blocks.length > 2 && /thank|question|q&a|contact/i.test(b.title);
-    if (i === 0) { s = slideFromLayout('title', d); s.els.find((e) => e.name === 'Title')!.paras = paras(b.title); const sub = s.els.find((e) => e.name === 'Subtitle'); if (sub) sub.paras = paras(b.items[0] ?? ''); const h = s.els.find((e) => e.k === 'ill'); if (h) h.ill = pickIllustration(b.title + ' ' + b.items.join(' ')); }
+    if (i === 0) { s = slideFromLayout('title', d); s.els.find((e) => e.name === 'Title')!.paras = paras(b.title); const sub = s.els.find((e) => e.name === 'Subtitle'); if (sub) sub.paras = paras(b.items[0] ?? ''); const h = s.els.find((e) => e.k === 'ill'); if (h) h.ill = pickIllustration(b.title + ' ' + b.items.join(' ')); titleVariant(s, d, look.title ?? 0); }
     else if (last) { s = slideFromLayout('thanks', d); s.els.find((e) => e.name === 'Title')!.paras = paras(b.title); const c = s.els.find((e) => e.name === 'Contact'); if (c) c.paras = paras(b.items[0] ?? ''); }
     else if (b.quote) { s = slideFromLayout('quote', d); s.els.find((e) => e.name === 'Quote')!.paras = paras(b.quote); s.els.find((e) => e.name === 'Source')!.paras = paras(b.title); }
     else if (!b.items.length) { s = slideFromLayout('section', d); s.els.find((e) => e.name === 'Title')!.paras = paras(b.title); s.els.find((e) => e.name === 'Number')!.paras = paras(String(blocks.slice(0, i).filter((x) => !x.items.length).length + 1).padStart(2, '0')); }
@@ -103,13 +114,17 @@ export function deckFromOutline(src: string, themeId = 'aurora', size = 'wide', 
       const st = s.els.filter((e) => e.name === 'Stat'), lb = s.els.filter((e) => e.name === 'Label');
       b.items.forEach((it, k) => { const m = /^(\S+)\s*(.*)$/.exec(it)!; st[k]!.paras = [para(m[1]!, { al: 'c' })]; lb[k]!.paras = [para(m[2] ?? '', { al: 'c' })]; });
     } else {
-      s = slideFromLayout(b.items.length > 1 && i % 2 === 1 ? 'image' : 'content', d);
+      const fl = look.flavor ?? 0, wantImage = b.items.length > 1 && (fl === 2 || (fl === 3 ? i % 2 === 0 : fl === 0 && i % 2 === 1));
+      s = slideFromLayout(wantImage ? 'image' : 'content', d);
+      if (wantImage && (fl === 3 || (fl === 2 && i % 2 === 0))) for (const e of s.els) e.x += e.name === 'Picture frame' || e.k === 'ill' ? d.w * 0.44 : -d.w * 0.49; // picture on the right, words on the left
       const t = s.els.find((e) => e.name === 'Title'); if (t) t.paras = paras(b.title);
       const body = s.els.find((e) => e.name === 'Body'); if (body) body.paras = b.items.map((x) => para(x, { bul: 'dot' }));
       const hero = s.els.find((e) => e.k === 'ill'); if (hero) hero.ill = pickIllustration(b.title + ' ' + b.items.join(' '), i);
     }
     s.notes = b.notes.join('\n'); d.slides.push(s);
   });
+  if (look.hero) { const h0 = d.slides[0]?.els.find((e) => e.k === 'ill'); if (h0) h0.ill = look.hero; }
+  if (look.ills) d.slides.forEach((sl) => sl.els.forEach((e) => { if (e.k === 'ill') e.ills = look.ills; }));
   return d;
 }
 
@@ -118,7 +133,6 @@ export const STARTERS: Starter[] = [
   { id: 'pitch', name: 'Startup pitch', blurb: 'Problem, fix, proof, ask', theme: 'aurora', outline: '# Your startup\n- One line that makes people lean in\n# The problem\n- People waste hours on this\n- Nothing good exists yet\n- It keeps getting worse\n# Our fix\n- Simple to start\n- Fast to use\n- Fun to share\n# Traction\n- 12k users\n- 3.4x growth\n- 82% come back\n# Where we go next\n- Launch in new cities\n- Hire two builders\n- Reach 100k users\n# Thank you\n- hello@example.com' },
   { id: 'class', name: 'Class project', blurb: 'Explain a topic clearly', theme: 'bubblegum', outline: '# My topic\n- A project by me\n# Why it matters\n- It affects everyday life\n- People often get it wrong\n# Key facts\n- Fact one in plain words\n- Fact two with an example\n- Fact three to remember\n# What I learned\n- The big idea\n- One surprise\n# Thank you\n- Any questions?' },
   { id: 'party', name: 'Party invite', blurb: 'Animated invite for friends', theme: 'mango', outline: '# You are invited!\n- Saturday, 7 pm\n# The plan\n- Music and snacks\n- Games after dark\n- Bring a friend\n# Where\n- My place, the rooftop\n# Thank you\n- RSVP by Thursday' },
-  { id: 'story', name: 'Story slides', blurb: 'Tall 9:16 for phones', theme: 'vapor', size: 'story', outline: '# Weekend recap\n- Three moments\n# Saturday\n- Beach, sun and snacks\n# Sunday\n- Movie night with friends\n# Thank you\n- See you next time' },
   { id: 'study', name: 'Study notes', blurb: 'Revise one chapter', theme: 'lofi', outline: '# Chapter notes\n- Revision deck\n# Big ideas\n- Idea one in my own words\n- Idea two with a diagram\n# Remember this\n> The one line that explains everything\n# Practice\n- Question one\n- Question two\n# Thank you\n- Good luck on the test' },
   { id: 'update', name: 'Weekly update', blurb: 'Team status in 5 slides', theme: 'slate', outline: '# Weekly update\n- Week 52\n# Wins\n- Shipped the new onboarding\n- Closed two big customers\n# Numbers\n- 4.2k signups\n- 96% uptime\n- 18 ms response\n# Next week\n- Fix the top three bugs\n- Plan the launch\n# Thank you\n- Questions in the channel' },
 ];

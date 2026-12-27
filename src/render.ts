@@ -189,7 +189,7 @@ export function renderEl(e: El, deck: Deck, still = false): HTMLElement {
     if (e.stroke && !m) n.style.outline = `${e.stroke.w}px solid ${col(e.stroke.c, t)}`;
   } else if (e.k === 'ill') {
     const a = col(e.c1 ?? 'th:a1', t), b = col(e.c2 ?? 'th:a2', t), c = col(e.c3 ?? 'th:a3', t);
-    n.innerHTML = illSvg(e.ill ?? 'star', a, b, c, still ? '' : 'loop-' + (e.loop ?? 'none'));
+    n.innerHTML = illSvg(e.ill ?? 'star', a, b, c, still ? '' : 'loop-' + (e.loop ?? 'none'), e.ills);
   } else if (e.k === 'table') {
     if (e.table) n.append(tableHtml(e, t));
     if (e.rad) { n.style.borderRadius = e.rad + 'px'; n.style.overflow = 'hidden'; }
