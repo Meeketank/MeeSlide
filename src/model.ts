@@ -21,7 +21,7 @@ export interface El {
   k: Kind;
   x: number; y: number; w: number; h: number; r: number;
   name?: string;
-  cols?: number; lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean; grp?: string;
+  cols?: number; cn?: [string, string]; lock?: boolean; hide?: boolean; fx?: boolean; fy?: boolean; grp?: string;
   op?: number;
   fill?: Paint;
   stroke?: Stroke;

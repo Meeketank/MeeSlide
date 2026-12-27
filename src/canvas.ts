@@ -1,7 +1,7 @@
 // The editing stage: shows the slide, selection handles, snapping guides, dragging, resizing, rotating and text editing.
 import type { El, Para, Run } from './model';
 import { clamp, para } from './model';
-import { S, commit, on, select } from './store';
+import { S, commit, on, select, fixConnectors } from './store';
 import { fitText, refreshEl, renderSlide } from './render';
 import { addImageFile } from './actions';
 import { hexToRgb, rgbToHex } from './themes';
@@ -117,7 +117,7 @@ export class Canvas {
       if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) my = 0; else mx = 0; }
       const snap = this.snap(d.start, mx, my, ev.altKey); mx = snap.dx; my = snap.dy; this.guides = snap.guides;
       for (const s of d.start) { const e = this.el(s.id)!; e.x = Math.round(s.x + mx); e.y = Math.round(s.y + my); const n = this.nodeOf(s.id); if (n) { n.style.left = e.x + 'px'; n.style.top = e.y + 'px'; } }
-      this.paintOv(); return;
+      fixConnectors().forEach((c) => this.live(c)); this.paintOv(); return;
     }
     const s = d.start[0]!, e = this.el(s.id)!;
     if (d.kind === 'rotate') {
@@ -136,7 +136,7 @@ export class Canvas {
     const sx = hx * (nw - s.w) / 2, sy = hy * (nh - s.h) / 2;
     const cx = s.x + s.w / 2 + sx * cos - sy * sin, cy = s.y + s.h / 2 + sx * sin + sy * cos;
     e.w = Math.round(nw); e.h = Math.round(nh); e.x = Math.round(cx - nw / 2); e.y = Math.round(cy - nh / 2);
-    this.live(e);
+    this.live(e); fixConnectors().forEach((c) => this.live(c));
   }
   private live(e: El) {
     const n = this.nodeOf(e.id); if (!n) return;

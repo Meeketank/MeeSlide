@@ -1,7 +1,7 @@
 // Things the toolbar, keyboard and inspector do to the selection.
 import type { El, Para, Run } from './model';
 import { MEDIA, addMedia, clone, newEl, para, paras, uid } from './model';
-import { S, commit, select } from './store';
+import { S, commit, select, fixConnectors } from './store';
 import { defaultChart } from './charts';
 import { LAYOUTS, heading } from './layouts';
 import { fxById, newAnim } from './anim';
@@ -140,4 +140,11 @@ export function findInDeck(find: string, to?: string, matchCase = false): number
   if (!find) return 0; let n = 0; const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
   for (const s of S.deck.slides) for (const e of s.els) for (const p of e.paras ?? []) for (const r of p.runs) { const m = r.t.match(re); if (m) { n += m.length; if (to !== undefined) r.t = r.t.replace(re, () => to); } }
   if (to !== undefined && n) commit('replace'); return n;
+}
+
+/** Joins the two selected objects with an arrow that follows them when they move. */
+export function connectSelection() {
+  const [a, b] = S.els().filter((e) => !e.cn); if (S.sel.length !== 2 || !a || !b) return false;
+  const c = newEl('shape', { shape: 'arrowline', x: a.x, y: a.y, w: 40, h: 8, fill: null, stroke: { c: 'th:a1', w: 5 }, name: 'Connector' }); c.cn = [a.id, b.id];
+  S.slide.els.push(c); fixConnectors(); select([c.id]); commit('connect'); return true;
 }

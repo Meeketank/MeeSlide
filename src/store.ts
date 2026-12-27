@@ -27,7 +27,21 @@ export function openDeck(d: Deck) {
   emit('deck'); emit('slide'); emit('sel'); emit('change');
 }
 /** Call after changing S.deck. Pass a key to merge a burst of edits (typing, dragging a slider) into one undo step. */
+/** Keeps connector lines glued to the two objects they join. Returns the lines that moved. */
+export function fixConnectors(sl: Slide = S.slide): El[] {
+  const moved: El[] = [];
+  for (const c of sl.els) {
+    if (!c.cn) continue; const a = sl.els.find((x) => x.id === c.cn![0]), b = sl.els.find((x) => x.id === c.cn![1]); if (!a || !b) continue;
+    const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const edge = (e: El, f: { x: number; y: number }, t: { x: number; y: number }) => { const dx = t.x - f.x, dy = t.y - f.y; const k = Math.min(dx ? e.w / 2 / Math.abs(dx) : Infinity, dy ? e.h / 2 / Math.abs(dy) : Infinity, 1); return { x: f.x + dx * k, y: f.y + dy * k }; };
+    const p1 = edge(a, ca, cb), p2 = edge(b, cb, ca), len = Math.max(8, Math.hypot(p2.x - p1.x, p2.y - p1.y)), mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+    const n = { x: Math.round(mx - len / 2), y: Math.round(my - c.h / 2), w: Math.round(len), r: Math.round((Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI + 360) % 360 };
+    if (n.x !== c.x || n.y !== c.y || n.w !== c.w || n.r !== c.r) { Object.assign(c, n); moved.push(c); }
+  }
+  return moved;
+}
 export function commit(key = '') {
+  fixConnectors();
   const now = Date.now();
   if (!(key && key === lastKey && now - lastAt < 900)) { past.push(prev); if (past.length > 120) past.shift(); future = []; }
   lastKey = key; lastAt = now;
