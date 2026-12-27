@@ -12,7 +12,7 @@ import { thumb } from './render';
 import { startShow } from './show';
 import { modal, popover } from './ui';
 import { accountButton } from './account/ui';
-import { saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog } from './files';
+import { saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
 
 export interface EditorApi { show: () => void; hide: () => void; root: HTMLElement; present: (from?: number) => void }
@@ -41,7 +41,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const fileMenu = (anchor: HTMLElement) => {
     const m = h('div.menu',
       mi('New presentation', () => newDeckDialog(), 'plus'), mi('Open file…', () => void openAnyFile(), 'file', '.meeslide, .pptx, .pdf, .md, .csv, pictures'), mi('Import…', () => importDialog(), 'upload', 'PowerPoint, Google Slides, PDF…'),
-      h('hr'), mi('Save a copy (.meeslide)', () => void saveDeckFile(), 'download'), mi('Save to Google Drive', () => void saveToDriveUi(), 'cloud'), mi('Open from Google Drive', () => void openFromDriveUi(), 'cloud'),
+      h('hr'), mi('Save a copy (.meeslide)', () => void saveDeckFile(), 'download'), mi('Save to Google Drive', () => void saveToDriveUi(), 'cloud'), mi('Share and live sync…', () => void shareUi(), 'cloud', 'Invite people, edit together'), mi('Open from Google Drive', () => void openFromDriveUi(), 'cloud'),
       h('hr'), mi('Download as PowerPoint (.pptx)', () => void exportAs('pptx'), 'film', 'Also opens in Google Slides'), mi('Download as PDF', () => void exportAs('pdf'), 'file'), mi('This slide as picture (PNG)', () => void exportAs('png'), 'image'), mi('All slides as pictures (zip)', () => void exportAs('pngs'), 'image'),
       mi('Web page (one .html file)', () => void exportAs('html'), 'embed', 'Plays offline with animations'), h('hr'), mi('Find and replace…', () => findDialog(), 'text', 'Ctrl+F'), mi('Edit slide master', () => { setMaster(true); root.classList.add('mastering'); toast('Master: things you add here show behind every slide.'); }, 'wand'), mi('Connect two objects with an arrow', () => { if (!connectSelection()) toast('Select exactly two objects first (hold Shift)', 'err'); }, 'copy', 'Ctrl+Shift+L'), mi('Group', () => groupSelection(), 'copy', 'Ctrl+G'), mi('Ungroup', () => ungroupSelection(), 'copy', 'Ctrl+Shift+G'), mi('Copy format', () => { if (copyFormat()) toast('Format copied'); }, 'wand', 'Ctrl+Shift+C'), mi('Paste format', () => pasteFormat(), 'wand', 'Ctrl+Shift+V'),
       h('hr'), mi('Markdown outline', () => void exportAs('md'), 'note'), mi('Plain text', () => void exportAs('txt'), 'note'),

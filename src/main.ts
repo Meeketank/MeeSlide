@@ -15,6 +15,7 @@ import { createEditor } from './editor';
 import { startAnalytics } from './account/account';
 import { openDeck, loadDeck, S, on } from './store';
 import { openFromDrive } from './drive';
+import { startSync } from './sync';
 
 const KEY = 'meeslide.theme';
 const sysDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
@@ -34,6 +35,7 @@ function enter() { home.hide(); if (!ed) ed = createEditor(app, () => { ed?.hide
 home.show();
 // any file opened while the start screen is showing (Import, Drive, drop) takes you into the editor
 on('deck', () => { if (home.shown) enter(); });
+startSync();
 startAnalytics();
 
 // splash

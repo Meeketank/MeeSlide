@@ -100,3 +100,18 @@ export async function openFromDriveUi() {
   if (!files.length) list.append(h('p.hint', 'Nothing saved yet. Use File, Save to Google Drive.'));
   const close = modal('Your MeeSlide files on Google Drive', list);
 }
+
+export async function shareUi() {
+  const { shareDrive } = await import('./drive'); const { startSync } = await import('./sync');
+  if (!S.deck.drive?.id) { await saveToDriveUi(); if (!S.deck.drive?.id) return; }
+  const id = S.deck.drive.id, email = h('input', { type: 'email', placeholder: 'friend@gmail.com', 'aria-label': 'Their Google email' });
+  const role = h('select', { 'aria-label': 'Access' }, h('option', { value: 'writer' }, 'Can edit'), h('option', { value: 'reader' }, 'Can view'));
+  const live = h('input', { type: 'checkbox', checked: !!S.deck.drive.live });
+  live.addEventListener('change', () => { S.deck.drive = { id, live: live.checked }; if (live.checked) startSync(); toast(live.checked ? 'Live sync is on while this deck is open.' : 'Live sync is off.'); });
+  const link = `${location.origin}/?open=${id}`;
+  modal('Share this deck', h('div.fr', h('p', 'Google emails them an invite. The deck stays in your Google Drive.'), h('div.row2', email, role),
+    h('button.btn.pri', { onclick: async () => { const v = email.value.trim(); if (!/^\S+@\S+\.\S+$/.test(v)) { toast('Type a full email address.', 'err'); return; } try { await shareDrive(id, v, role.value as 'writer'); toast(`Shared with ${v}`); email.value = ''; } catch (e) { driveFail(e); } } }, 'Share'),
+    h('label.chk', live, 'Live sync: save as I type and pull in changes from others'),
+    h('p.hint', 'Link for people you shared with: '), h('input.wide', { readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
+    h('p.hint', 'The newest save wins, so avoid editing the same box at the same time.')));
+}

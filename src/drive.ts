@@ -47,12 +47,23 @@ export async function saveToDrive(deck: Deck): Promise<string> {
   const b = '----meeslide' + Math.random().toString(36).slice(2);
   const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(deck.drive?.id ? { name: meta.name, appProperties: meta.appProperties } : meta)}\r\n--${b}\r\nContent-Type: ${MIME}\r\n\r\n`, blob, `\r\n--${b}--`]);
   const headers = { 'Content-Type': `multipart/related; boundary=${b}` };
-  const send = (id?: string) => call(id ? `${UP}/files/${id}?uploadType=multipart&fields=id` : `${UP}/files?uploadType=multipart&fields=id`, { method: id ? 'PATCH' : 'POST', headers, body });
+  const send = (id?: string) => call(id ? `${UP}/files/${id}?uploadType=multipart&fields=id,modifiedTime` : `${UP}/files?uploadType=multipart&fields=id,modifiedTime`, { method: id ? 'PATCH' : 'POST', headers, body });
   let r: Response;
   try { r = await send(deck.drive?.id); } catch (e) { if (deck.drive?.id && /not found|404/i.test((e as Error).message)) { deck.drive = null; r = await send(); } else throw e; }
-  const id = ((await r.json()) as { id: string }).id; deck.drive = { id }; return id;
+  const j = (await r.json()) as { id: string; modifiedTime?: string }; deck.drive = { id: j.id, live: deck.drive?.live }; if (j.modifiedTime) known.set(j.id, j.modifiedTime); return j.id;
 }
+const known = new Map<string, string>(); // newest modifiedTime this browser has seen for each file
 export async function openFromDrive(id: string): Promise<Deck> {
+  const m = await (await call(`${API}/files/${id}?fields=modifiedTime`)).json() as { modifiedTime?: string }; if (m.modifiedTime) known.set(id, m.modifiedTime);
   const r = await call(`${API}/files/${id}?alt=media`); const d = await importMeeSlide(await r.arrayBuffer()); d.drive = { id }; return d;
+}
+/** True when someone else saved a newer copy since this browser last saved or opened it. */
+export async function driveHasNewer(id: string): Promise<boolean> {
+  const m = await (await call(`${API}/files/${id}?fields=modifiedTime`)).json() as { modifiedTime?: string };
+  return !!m.modifiedTime && !!known.get(id) && new Date(m.modifiedTime).getTime() > new Date(known.get(id)!).getTime();
+}
+/** Shares the file with a person by email. They get an email from Google. */
+export async function shareDrive(id: string, email: string, role: 'writer' | 'reader') {
+  await call(`${API}/files/${id}/permissions?sendNotificationEmail=true`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role, emailAddress: email }) });
 }
 export async function deleteFromDrive(id: string) { await call(`${API}/files/${id}`, { method: 'DELETE' }); }
