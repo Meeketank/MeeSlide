@@ -12,6 +12,7 @@ import { thumb } from './render';
 import { startShow } from './show';
 import { modal, popover } from './ui';
 import { accountButton } from './account/ui';
+import { createRibbon } from './ribbon';
 import { saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
 
@@ -27,7 +28,6 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   let cv!: Canvas, insp!: Inspector;
 
   // ---- toolbar -----------------------------------------------------------------------
-  const tb = (icon: string, label: string, f: (b: HTMLElement) => void, cls = '') => { const b = h('button.tbtn' + cls, { title: label, 'aria-label': label, onclick: () => f(b) }, ic(icon, 20), h('span', label)); return b; };
   const openLib = (tab: LibTab, label: string) => {
     if (!drawer.hidden && drawer.dataset.tab === tab) { drawer.hidden = true; return; }
     drawer.dataset.tab = tab; drawer.hidden = false;
@@ -51,10 +51,9 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const fileB = h('button.btn', { onclick: (e: Event) => fileMenu(e.currentTarget as HTMLElement) }, ic('menu', 16), h('span', 'File'));
 
   const bar = h('header.topbar', h('button.ib.logo', { title: 'Home', 'aria-label': 'Home', onclick: () => { void saveNow(); goHome(); } }, h('img', { src: '/logo.svg', alt: '', width: 28, height: 28 })), title, saved, undoB, redoB, h('span.sp'), presentB, presentMore, fileB, accountButton(), setTheme());
-  const tools = h('div.toolbar',
-    tb('text', 'Text', () => openLib('text', 'Text')), tb('shape', 'Shapes', () => openLib('shapes', 'Shapes')), tb('image', 'Picture', () => fileInput.click()), tb('magic', 'Art', () => openLib('art', 'Animated illustrations')), tb('sticker', 'Stickers', () => openLib('stickers', 'Stickers and emoji')),
-    tb('chart', 'Chart', () => openLib('charts', 'Charts')), tb('table', 'Table', () => openLib('tables', 'Table')), tb('embed', 'Video / web', () => openLib('more', 'Pictures, video and web')),
-    h('span.sp'), tb('fx', 'Animate', () => { insp.go('animate'); root.classList.add('show-insp'); }), tb('film', 'Transition', () => { insp.go('slide'); root.classList.add('show-insp'); }), tb('palette', 'Themes', () => { insp.go('theme'); root.classList.add('show-insp'); }), fileInput);
+  const addSlideMenu = (b: HTMLElement) => { const m = h('div.layoutpick', ...LAYOUTS.map((l) => h('button.mi', { onclick: () => { document.querySelectorAll('.pop').forEach((p) => p.remove()); addSlide(slideFromLayout(l.id, S.deck)); } }, h('span', l.name)))); popover(b, m, { w: 220 }); };
+  const tools = createRibbon({ openLib, pickPicture: () => fileInput.click(), insp: () => insp, cv: () => cv, present: (f, n) => present(f, n), find: () => findDialog(), comments: () => commentsDialog(), newSlide: addSlideMenu, toggleNotes: () => notesBox.classList.toggle('closed'), master: () => { setMaster(true); root.classList.add('mastering'); toast('Master: things you add here show behind every slide.'); }, settings: () => settingsDialog(), showPane: (t) => { insp.go(t === 'design' ? 'design' : t); root.classList.add('show-insp'); } });
+  tools.append(fileInput);
 
   // ---- slide list ---------------------------------------------------------------------
   const list = h('div.slist');
