@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /account
+Disallow: /api
 
 Sitemap: https://meeslide.meeket.in/sitemap.xml
