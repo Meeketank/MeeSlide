@@ -45,7 +45,17 @@ export const alignItems = (): Item[] => {
 };
 const turnItems = (): Item[] => { const none = !S.els().length, turn = (d: number) => () => { S.els().forEach((e) => { e.r = (e.r + d + 360) % 360; }); commit(); }; return [{ icon: 'rotate', label: 'Turn right 90°', off: none, f: turn(90) }, { icon: 'undo', label: 'Turn left 90°', off: none, f: turn(-90) }, { icon: 'fliph', label: 'Flip left to right', off: none, f: () => flip('x') }, { icon: 'flipv', label: 'Flip top to bottom', off: none, f: () => flip('y') }]; };
 
-export function createRibbon(api: RibbonApi, right: Node[]): { root: HTMLElement; sync: () => void } {
+/** Pastes copied objects, or a picture or words from the clipboard. */
+export const paste = async () => {
+  if (pasteClip()) return;
+  try {
+    for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => x.startsWith('image/')); if (ty) { await addImageFile(await it.getType(ty)); return; } }
+    const s = (await navigator.clipboard.readText()).trim(); if (s) { addText(s.slice(0, 2000), { w: 640, h: Math.min(500, 60 + s.split('\n').length * 50) }); return; }
+  } catch { /* the browser said no */ }
+  toast('Nothing to paste yet. For things copied outside MeeSlide press Ctrl+V.');
+};
+
+export function createRibbon(api: RibbonApi, right: Node[]): { root: HTMLElement; sync: () => void; fold: () => void; folded: () => boolean } {
   const cv = () => api.cv(), t = () => themeOf(S.deck);
   const texts = () => S.els().filter((e) => e.k === 'text' || e.k === 'shape'), cur = () => texts()[0];
   /** Applies something to the whole text box, also while its text is being typed. */
@@ -54,14 +64,6 @@ export function createRibbon(api: RibbonApi, right: Node[]): { root: HTMLElement
   const lib = (tab: LibTab) => (b: HTMLElement) => { popover(b, buildLibrary(tab, closePops), { w: 340 }); };
 
   // ================================================================ Home
-  const paste = async () => {
-    if (pasteClip()) return;
-    try {
-      for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => x.startsWith('image/')); if (ty) { await addImageFile(await it.getType(ty)); return; } }
-      const s = (await navigator.clipboard.readText()).trim(); if (s) { addText(s.slice(0, 2000), { w: 640, h: Math.min(500, 60 + s.split('\n').length * 50) }); return; }
-    } catch { /* the browser said no */ }
-    toast('Nothing to paste yet. For things copied outside MeeSlide press Ctrl+V.');
-  };
   let painting = false;
   const stopPaint = () => { painting = false; document.body.classList.remove('painting'); sync(); };
   on('sel', () => { if (painting && S.sel.length) { pasteFormat(); stopPaint(); } }); on('slide', () => { if (painting) sync(); });
@@ -243,7 +245,7 @@ export function createRibbon(api: RibbonApi, right: Node[]): { root: HTMLElement
   // buttons must not take the cursor out of the text being typed
   wrap.addEventListener('mousedown', (e) => { if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault(); });
   shut(localStorage.getItem('meeslide.ribbon') === 'shut'); open(tabs.find((p) => p.dataset.t === localStorage.getItem(KEY)) ?? homeP); keepFitted(() => active, body);
-  return { root: wrap, sync };
+  return { root: wrap, sync, fold: () => shut(!wrap.classList.contains('shut')), folded: () => wrap.classList.contains('shut') };
 
   // ---- local helpers
   function panel(name: string, ...gs: HTMLElement[]): HTMLElement { return h('div.rpanel', { 'data-t': name, role: 'tabpanel', 'aria-label': name }, ...gs.filter((g) => g.classList.contains('rg'))); }

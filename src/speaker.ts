@@ -40,7 +40,7 @@ export function openSpeaker(deck: Deck): Speaker | null {
     left.textContent = st.ended ? 'The show has ended.' : st.clicksLeft ? `${st.clicksLeft} more ${st.clicksLeft === 1 ? 'click' : 'clicks'} on this slide` : '';
   };
   const timer = setInterval(() => { if (w.closed) clearInterval(timer); else tick(); }, 500);
-  w.addEventListener('resize', draw);
+  w.addEventListener('resize', draw); d.addEventListener('contextmenu', (e) => e.preventDefault());
   w.addEventListener('keydown', (e) => { if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); api?.next(); } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); api?.back(); } else if (e.key === 'Escape') api?.exit(); });
   return { update: (s) => { const same = st?.slide === s.slide; st = s; if (w.closed) return; if (same) { left.textContent = s.ended ? 'The show has ended.' : s.clicksLeft ? `${s.clicksLeft} more ${s.clicksLeft === 1 ? 'click' : 'clicks'} on this slide` : ''; } else draw(); }, attach: (a) => { api = a; }, close: () => { clearInterval(timer); if (!w.closed) w.close(); } };
 }

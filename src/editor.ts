@@ -1,24 +1,26 @@
 // The editor screen: top bar, slide list, stage, notes, inspector and keyboard shortcuts.
 import { h, ic, toast } from './dom';
-import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, duplicateSlide, goSlide, moveSlide, on, openDeck, redo, saveNow, select, setMaster, undo } from './store';
+import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, dupSlideData, duplicateSlide, goSlide, moveSlide, on, openDeck, redo, saveNow, select, setMaster, undo } from './store';
 import { Canvas } from './canvas';
 import { Inspector } from './inspector';
-import { connectSelection, setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, setProps, toggleRun } from './actions';
+import { connectSelection, setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, applyLayout, readImage, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, setProps, toggleRun } from './actions';
 import { slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
-import { newSlide, newDeck, uid } from './model';
+import { newSlide, newDeck, uid, type El, type Slide } from './model';
 import { thumb } from './render';
 import { startShow, type ShowOpts } from './show';
 import { openSpeaker } from './speaker';
 import { versionsDialog, watchVersions } from './versions';
 import { closePops, modal, popAt, popover } from './ui';
-import { menu, menuBox } from './ribbonkit';
+import { menu, menuBox, type Item } from './ribbonkit';
+import { elementPng } from './io/raster';
 import { icon } from './icons';
 import { linkDialog } from './review';
+import { openMenu, rightClick, textItems } from './rightclick';
 import { accountButton } from './account/ui';
-import { alignItems, arrangeItems, createRibbon, handoutItems, sectionDialog } from './ribbon';
+import { alignItems, arrangeItems, createRibbon, handoutItems, paste as pasteAny, sectionDialog } from './ribbon';
 import { layoutGallery } from './layoutpick';
-import { saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
+import { busy, download, saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
 
 export interface EditorApi { show: () => void; hide: () => void; root: HTMLElement; present: (from?: number) => void }
@@ -63,16 +65,19 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const addB = h('button.addslide', { title: 'New slide (Ctrl+M)', onclick: () => popover(addB, layoutGallery((id) => addSlide(slideFromLayout(id, S.deck), S.deck.slides.length)), { w: 'auto' }) }, ic('plus', 16), h('span', 'New slide'));
   const folded = new Set<string>(); // ids of the slides whose section is folded away
   let dragFrom = -1;
+  let slideClip: Slide | null = null;
+  const pasteSlide = (at: number) => { if (slideClip) addSlide(dupSlideData(slideClip), at); };
   const slideMenu = (i: number, x: number, y: number) => { goSlide(i); const s = S.deck.slides[i]!; popAt(x, y, menuBox([
-    { icon: 'newslide', label: 'New slide after this', sub: 'Ctrl+M', f: () => addSlide(slideFromLayout('content', S.deck), i + 1) }, { icon: 'copy', label: 'Duplicate', sub: 'Ctrl+Shift+D', f: () => duplicateSlide(i) }, { icon: 'trash', label: 'Delete', sub: 'Del', off: S.deck.slides.length < 2, f: () => deleteSlide(i) },
+    { icon: 'cut', label: 'Cut slide', off: S.deck.slides.length < 2, f: () => { slideClip = structuredClone(s); deleteSlide(i); } }, { icon: 'copy', label: 'Copy slide', f: () => { slideClip = structuredClone(s); } }, { icon: 'paste', label: 'Paste slide after this', off: !slideClip, f: () => pasteSlide(i + 1) },
+    '-', { icon: 'newslide', label: 'New slide after this', sub: 'Ctrl+M', f: () => addSlide(slideFromLayout('content', S.deck), i + 1) }, { icon: 'copy', label: 'Duplicate', sub: 'Ctrl+Shift+D', f: () => duplicateSlide(i) }, { icon: 'trash', label: 'Delete', sub: 'Del', off: S.deck.slides.length < 2, f: () => deleteSlide(i) },
     '-', { icon: 'earlier', label: 'Move up', off: i === 0, f: () => moveSlide(i, i - 1) }, { icon: 'later', label: 'Move down', off: i === S.deck.slides.length - 1, f: () => moveSlide(i, i + 1) },
-    '-', { icon: 'section', label: s.sec ? 'Rename section…' : 'Add section here…', f: () => sectionDialog(i) }, { icon: 'hideslide', label: s.hide ? 'Show while presenting' : 'Hide while presenting', f: () => { s.hide = !s.hide || undefined; commit(); } }, { icon: 'fromhere', label: 'Present from here', f: () => present(i) }])); };
+    '-', { icon: 'section', label: s.sec ? 'Rename section…' : 'Add section here…', f: () => sectionDialog(i) }, { icon: 'newslide', label: 'Layout…', f: () => { popAt(x, y, layoutGallery((lid) => applyLayout(lid))); } }, { icon: 'hideslide', label: s.hide ? 'Show while presenting' : 'Hide while presenting', f: () => { s.hide = !s.hide || undefined; commit(); } }, { icon: 'fromhere', label: 'Present from here', f: () => present(i) }])); };
   const drawList = () => {
-    const wide = sorterOn(), w = wide ? 216 : innerWidth > 900 ? 172 : 104, items: HTMLElement[] = []; let hidden = false, count = 0;
+    const wide = sorterOn(), w = wide ? Math.round(sorterW) : innerWidth > 900 ? 172 : 104, items: HTMLElement[] = []; let hidden = false, count = 0;
     S.deck.slides.forEach((s, i) => {
       if (s.sec) {
         hidden = folded.has(s.id); count = 1; for (let j = i + 1; j < S.deck.slides.length && !S.deck.slides[j]!.sec; j++) count++;
-        items.push(h('div.ssec', h('button', { type: 'button', 'aria-expanded': String(!hidden), title: hidden ? 'Unfold' : 'Fold', onclick: () => { if (!folded.delete(s.id)) folded.add(s.id); drawList(); }, ondblclick: () => sectionDialog(i) }, icon('chev', 11), h('b', s.sec), h('small', String(count)))));
+        items.push(h('div.ssec', { oncontextmenu: (e: MouseEvent) => openMenu(e, [{ icon: 'section', label: 'Rename section…', f: () => sectionDialog(i) }, { icon: 'normal', label: hidden ? 'Unfold' : 'Fold', on: false, f: () => { if (!folded.delete(s.id)) folded.add(s.id); drawList(); } }, { label: 'Fold all', f: () => { S.deck.slides.forEach((q) => { if (q.sec) folded.add(q.id); }); drawList(); } }, { label: 'Unfold all', f: () => { folded.clear(); drawList(); } }, '-', { icon: 'trash', label: 'Remove section, keep slides', f: () => { delete s.sec; folded.delete(s.id); commit(); } }]) }, h('button', { type: 'button', 'aria-expanded': String(!hidden), title: hidden ? 'Unfold' : 'Fold', onclick: () => { if (!folded.delete(s.id)) folded.add(s.id); drawList(); }, ondblclick: () => sectionDialog(i) }, icon('chev', 11), h('b', s.sec), h('small', String(count)))));
       }
       if (hidden) return;
       const it = h('div.sitem' + (i === S.cur ? '.cur' : '') + (s.hide ? '.hid' : ''), { draggable: true, tabIndex: 0, role: 'button', 'aria-label': `Slide ${i + 1}${s.hide ? ', hidden' : ''}`, 'aria-current': i === S.cur ? 'true' : undefined,
@@ -91,7 +96,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   // ---- notes and status -------------------------------------------------------------------
   const notes = h('textarea.notes', { placeholder: 'Speaker notes for this slide. Only you see them, in the presenter notes.', 'aria-label': 'Speaker notes', rows: 3, oninput: () => { S.slide.notes = notes.value; commit('notes'); } });
   const zoomTxt = h('button.zoomtxt', { title: 'Zoom', 'aria-label': 'Zoom level', onclick: () => menu(zoomTxt, [{ label: 'Fit to window', on: cv.zoom === 'fit', f: () => cv.setZoom('fit') }, '-', ...[2, 1.5, 1, 0.75, 0.5, 0.25].map((z) => ({ label: z * 100 + '%', on: cv.zoom === z, f: () => cv.setZoom(z) }))]) }, 'Fit');
-  const zoomIn = h('input', { type: 'range', min: 20, max: 300, 'aria-label': 'Zoom', oninput: () => cv.setZoom(Number(zoomIn.value) / 100) });
+  const zoomIn = h('input', { type: 'range', min: 15, max: 400, 'aria-label': 'Zoom', oninput: () => cv.setZoom(Number(zoomIn.value) / 100) });
   const sb = (i: string, label: string, f: () => void, cls = '') => h('button.ib' + cls, { title: label, 'aria-label': label, onclick: f }, icon(i, 17));
   const status = h('div.status', h('span', { id: 'cnt' }, ''), h('span.sp'),
     h('button.ib.txt', { title: 'Speaker notes', 'aria-label': 'Toggle notes', onclick: toggleNotes }, icon('notes', 16), h('span.lbl', 'Notes')),
@@ -108,18 +113,63 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   cv.onTable = (e) => tableDialog(e);
   cv.onLink = () => undefined;
   // right-click on the slide
+  const openPane = (t: Parameters<Inspector['go']>[0]) => { insp.go(t); root.classList.remove('no-pane'); root.classList.add('show-insp'); ribbon.sync(); };
+  const swapPicture = () => { const f = h('input', { type: 'file', accept: 'image/*', onchange: async () => { const x = f.files?.[0]; if (!x) return; try { setProps({ src: (await readImage(x)).src }); } catch (er) { toast((er as Error).message, 'err'); } } }); f.click(); };
+  const savePicture = (el: El) => busy('Making the picture…', async () => { const p = await elementPng(el, S.deck, 2, 0); download(new Blob([p.data as BlobPart], { type: 'image/png' }), (el.name || 'picture').replace(/[^\w\- ]+/g, '') + '.png'); });
   cv.wrap.addEventListener('contextmenu', (e) => {
-    if (cv.editing) return; // the browser's own menu has the spelling fixes
-    e.preventDefault(); const node = (e.target as HTMLElement).closest<HTMLElement>('.sl-els:not(.sl-master) > .el'), id = node?.dataset.id;
+    const t = e.target as HTMLElement, x = e.clientX, y = e.clientY;
+    if (cv.editing?.node.contains(t)) {
+      if (e.shiftKey || (e as PointerEvent).pointerType === 'touch') return; // see rightclick.ts
+      const st = (icon: string, label: string, sub: string, cmd: string) => ({ icon, label, sub, on: document.queryCommandState(cmd), f: () => { cv.exec(cmd); } });
+      openMenu(e, [...textItems(cv.editing.node), '-', st('bold', 'Bold', 'Ctrl+B', 'bold'), st('italic', 'Italic', 'Ctrl+I', 'italic'), st('underline', 'Underline', 'Ctrl+U', 'underline'), '-', { icon: 'link', label: 'Link…', f: () => { cv.stopEdit(); linkDialog(); } }, { icon: 'options', label: 'Format text…', f: () => openPane('design') }]);
+      return;
+    }
+    e.preventDefault(); if (cv.editing) cv.stopEdit();
+    const node = (document.elementFromPoint(x, y) ?? t).closest<HTMLElement>('.sl-els:not(.sl-master) > .el'), id = node?.dataset.id;
     if (id && !S.sel.includes(id)) select([id]); else if (!id) select([]);
-    const el = S.els()[0], one = S.sel.length === 1;
-    popAt(e.clientX, e.clientY, menuBox(el ? [
-      { icon: 'cut', label: 'Cut', sub: 'Ctrl+X', f: cutSelection }, { icon: 'copy', label: 'Copy', sub: 'Ctrl+C', f: copySelection }, { icon: 'paste', label: 'Paste', sub: 'Ctrl+V', off: !S.clip.length, f: () => { pasteClip(); } }, { icon: 'copy', label: 'Duplicate', sub: 'Ctrl+D', f: duplicateSelection },
-      '-', ...(one && (el.k === 'text' || el.k === 'shape') && !el.lock ? [{ icon: 'textbox', label: 'Edit text', sub: 'Enter', f: () => cv.startEdit(el.id) }] : []), ...(one && el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []),
-      { icon: 'link', label: 'Link…', f: linkDialog }, { icon: 'lock', label: el.lock ? 'Unlock' : 'Lock', f: () => setProps({ lock: !el.lock }) }, ...arrangeItems(), { icon: 'oleft', label: 'Line up…', f: () => popAt(e.clientX, e.clientY, menuBox(alignItems())) },
-      '-', { icon: 'options', label: 'Format…', f: () => { insp.go('design'); root.classList.remove('no-pane'); root.classList.add('show-insp'); ribbon.sync(); } }, { icon: 'trash', label: 'Delete', sub: 'Del', f: deleteSelection },
-    ] : [{ icon: 'paste', label: 'Paste', sub: 'Ctrl+V', off: !S.clip.length, f: () => { pasteClip(); } }, { icon: 'textbox', label: 'Add a text box', f: () => { addText(); } }, { icon: 'picture', label: 'Add a picture…', f: () => fileInput.click() }, '-', { icon: 'grid', label: 'Gridlines', on: cv.grid, f: () => { cv.grid = !cv.grid; cv.render(); ribbon.sync(); } }, { icon: 'background', label: 'Format background…', f: () => { insp.go('slide'); root.classList.remove('no-pane'); root.classList.add('show-insp'); ribbon.sync(); } }]));
+    const el = S.els()[0], one = S.sel.length === 1, sub = (items: Item[]) => () => { popAt(x, y, menuBox(items)); };
+    const own: Item[] = !el || !one ? [] : [
+      ...((el.k === 'text' || el.k === 'shape') && !el.lock ? [{ icon: 'textbox', label: 'Edit text', sub: 'Enter', f: () => cv.startEdit(el.id) }] : []),
+      ...(el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []), ...(el.k === 'chart' ? [{ icon: 'chart', label: 'Edit the chart…', f: () => openPane('design') }] : []),
+      ...(el.k === 'image' ? [{ icon: 'picture', label: 'Change picture…', f: swapPicture }] : []),
+      ...(el.k !== 'media' && el.k !== 'embed' ? [{ icon: 'picture', label: 'Save as picture', f: () => void savePicture(el) }] : []),
+    ];
+    popAt(x, y, menuBox(el ? [
+      { icon: 'cut', label: 'Cut', sub: 'Ctrl+X', f: cutSelection }, { icon: 'copy', label: 'Copy', sub: 'Ctrl+C', f: copySelection }, { icon: 'paste', label: 'Paste', sub: 'Ctrl+V', f: () => void pasteAny() }, { icon: 'copy', label: 'Duplicate', sub: 'Ctrl+D', f: duplicateSelection }, { icon: 'trash', label: 'Delete', sub: 'Del', f: deleteSelection },
+      '-', { icon: 'painter', label: 'Copy format', sub: 'Ctrl+Shift+C', f: () => { if (copyFormat()) toast('Format copied.'); } }, { icon: 'painter', label: 'Paste format', sub: 'Ctrl+Shift+V', f: () => { pasteFormat(); } },
+      ...(own.length ? ['-' as const, ...own] : []), '-', { icon: 'front', label: 'Order and group…', f: sub(arrangeItems()) }, { icon: 'oleft', label: 'Line up…', f: sub(alignItems()) }, { icon: 'lock', label: el.lock ? 'Unlock' : 'Lock', f: () => setProps({ lock: !el.lock }) },
+      '-', { icon: 'link', label: 'Link…', f: linkDialog }, { icon: 'sticker', label: 'Animate…', f: () => openPane('animate') }, { icon: 'options', label: 'Format…', f: () => openPane('design') },
+    ] : [{ icon: 'paste', label: 'Paste', sub: 'Ctrl+V', f: () => void pasteAny() }, { icon: 'select', label: 'Select all', sub: 'Ctrl+A', off: !S.slide.els.length, f: () => select(S.slide.els.filter((o) => !o.hide).map((o) => o.id)) },
+      '-', { icon: 'textbox', label: 'Add a text box', f: () => { addText(); } }, { icon: 'picture', label: 'Add a picture…', f: () => fileInput.click() }, { icon: 'comment', label: 'Comment…', f: () => commentsDialog() },
+      '-', { icon: 'newslide', label: 'Layout…', f: () => { popAt(x, y, layoutGallery((lid) => applyLayout(lid))); } }, { icon: 'background', label: 'Format background…', f: () => openPane('slide') }, { icon: 'grid', label: 'Gridlines', on: cv.grid, f: () => { cv.grid = !cv.grid; cv.render(); ribbon.sync(); } },
+      '-', { icon: 'fit', label: 'Fit to window', on: cv.zoom === 'fit', f: () => cv.setZoom('fit') }, { icon: 'fromhere', label: 'Present from here', sub: 'Shift+F5', f: () => present(S.cur) }]));
   });
+  // right-click anywhere else in the editor
+  const newAt = (at: number) => addSlide(slideFromLayout('content', S.deck), at);
+  const toggles = (): Item[] => ['Show', { icon: 'normal', label: 'Ribbon', on: !ribbon.folded(), f: ribbon.fold }, { icon: 'slidespane', label: 'Slides', on: innerWidth > 900 ? slidesOn() : root.classList.contains('show-slides'), f: toggleSlides }, { icon: 'pane', label: 'Edit panel', on: paneOn(), f: togglePane }, { icon: 'notes', label: 'Notes', on: !notesBox.classList.contains('closed'), f: toggleNotes }];
+  rightClick((t) => {
+    if (root.hidden) return null;
+    if (t.closest('.slides')) return [{ icon: 'newslide', label: 'New slide', sub: 'Ctrl+M', f: () => newAt(S.deck.slides.length) }, { icon: 'paste', label: 'Paste slide', off: !slideClip, f: () => pasteSlide(S.deck.slides.length) }, '-', { icon: 'sorter', label: 'Slide sorter', on: sorterOn(), f: toggleSorter }, { icon: 'section', label: 'Add section here…', f: () => sectionDialog(S.cur) }];
+    if (t.closest('.status')) return ['Zoom', { icon: 'fit', label: 'Fit to window', on: cv.zoom === 'fit', f: () => cv.setZoom('fit') }, ...[2, 1, 0.5].map((z) => ({ label: z * 100 + '%', on: cv.zoom === z, f: () => cv.setZoom(z) })), ...toggles()];
+    return [{ icon: 'undo', label: 'Undo', sub: 'Ctrl+Z', off: !canUndo(), f: () => { undo(); } }, { icon: 'redo', label: 'Redo', sub: 'Ctrl+Y', off: !canRedo(), f: () => { redo(); } }, ...toggles(), '-', { icon: 'find', label: 'Find and replace…', sub: 'Ctrl+F', f: findDialog }, { icon: 'keyboard', label: 'Keyboard shortcuts…', f: shortcuts }];
+  });
+
+  // ---- zoom with two fingers on a touchpad, or Ctrl and the wheel: the slide, never the page --------------
+  let sorterW = 216, sorterT = 0;
+  const zoomBy = (k: number, x: number, y: number) => {
+    if (document.querySelector('.show,.mback')) return;
+    if (sorterOn()) { sorterW = Math.max(110, Math.min(480, sorterW * k)); cancelAnimationFrame(sorterT); sorterT = requestAnimationFrame(() => { const top = list.scrollTop; drawList(); list.scrollTop = top; }); return; }
+    const r = cv.wrap.getBoundingClientRect(), inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    cv.zoomAt(cv.scale * k, inside ? x : (r.left + r.right) / 2, inside ? y : (r.top + r.bottom) / 2);
+  };
+  document.addEventListener('wheel', (e) => {
+    if (root.hidden || !(e.ctrlKey || e.metaKey)) return; e.preventDefault();
+    const d = e.deltaY * (e.deltaMode ? 33 : 1); zoomBy(Math.exp(-Math.max(-12, Math.min(12, d)) / 100), e.clientX, e.clientY);
+  }, { passive: false });
+  // Safari sends its own events for a touchpad pinch. On an iPhone the canvas follows the fingers itself.
+  let gs = 1; type Gesture = UIEvent & { scale: number; clientX: number; clientY: number };
+  document.addEventListener('gesturestart', (e) => { if (root.hidden) return; e.preventDefault(); gs = 1; });
+  document.addEventListener('gesturechange', (e) => { if (root.hidden) return; e.preventDefault(); const g = e as Gesture; if (navigator.maxTouchPoints < 1) zoomBy(g.scale / gs, g.clientX, g.clientY); gs = g.scale; });
 
   const showZoom = () => { const z = Math.round(cv.scale * 100); zoomTxt.textContent = z + '%'; zoomIn.value = String(z); };
   const refreshUi = () => {
@@ -195,7 +245,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     if (mod && k === 'p') { e.preventDefault(); void exportAs('pdf'); return; }
     if (mod && e.shiftKey && (e.key === '>' || e.key === '.')) { e.preventDefault(); insp.setSize((Number(S.els()[0]?.size) || 32) + 4); return; }
     if (mod && e.shiftKey && (e.key === '<' || e.key === ',')) { e.preventDefault(); insp.setSize((Number(S.els()[0]?.size) || 32) - 4); return; }
-    if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); insp.script(e.shiftKey || e.key === '+' ? 'sup' : 'sub'); return; }
+    if (mod && (e.key === '=' || e.key === '+') && (cv.editing || S.sel.length)) { e.preventDefault(); insp.script(e.shiftKey || e.key === '+' ? 'sup' : 'sub'); return; }
     if (mod && !e.shiftKey && ['e', 'l', 'r', 'j'].includes(k) && (t.isContentEditable || S.sel.length)) { e.preventDefault(); const a = { e: 'c', l: 'l', r: 'r', j: 'j' }[k] as 'c'; if (cv.editing) cv.exec({ c: 'justifyCenter', l: 'justifyLeft', r: 'justifyRight', j: 'justifyFull' }[a]); else setParaProps({ al: a }); return; }
     if (typing) { if (t.isContentEditable && mod && ['b', 'i', 'u'].includes(k)) return; if (mod && k === 'z' && !t.isContentEditable) { /* let inputs undo themselves */ } return; }
     if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }

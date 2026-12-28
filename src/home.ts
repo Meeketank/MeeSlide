@@ -3,7 +3,8 @@ import { h, ic, toast } from './dom';
 import { deleteSaved, listDecks, loadDeck, openDeck } from './store';
 import { slideFromLayout } from './layouts';
 import { TEMPLATES, TPL_CATS, deckFromTemplate } from './templates';
-import { newDeck } from './model';
+import { newDeck, uid } from './model';
+import { openMenu, rightClick } from './rightclick';
 import { thumb } from './render';
 import { importDialog, openAnyFile, openFile, openFromDriveUi } from './files';
 import { MEE_APPS, MAKER } from './apps';
@@ -17,15 +18,18 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     const all = await listDecks(); recents.replaceChildren();
     if (!all.length) { recents.append(h('p.hint', 'Decks you make are kept on this device and show up here.')); return; }
     for (const s of all.slice(0, 12)) {
-      const card = h('div.rcard', h('button.rthumb', { 'aria-label': 'Open ' + s.title, onclick: async () => { const d = await loadDeck(s.id); if (d) open(d); else toast('Could not open that deck.', 'err'); } }, thumb(s.deck.slides[0]!, s.deck, 260)),
+      const openIt = async () => { const d = await loadDeck(s.id); if (d) open(d); else toast('Could not open that deck.', 'err'); };
+      const removeIt = async () => { if (confirm(`Delete "${s.title}" from this device? Copies on Google Drive stay.`)) { await deleteSaved(s.id); void drawRecents(); } };
+      const copyIt = async () => { const d = await loadDeck(s.id); if (d) open({ ...d, id: uid('d'), title: d.title + ' copy', drive: null, modified: Date.now() }); else toast('Could not open that deck.', 'err'); };
+      const card = h('div.rcard', { oncontextmenu: (e: MouseEvent) => openMenu(e, [{ icon: 'file', label: 'Open', f: () => void openIt() }, { icon: 'copy', label: 'Open a copy', f: () => void copyIt() }, '-', { icon: 'trash', label: 'Delete from this device…', f: () => void removeIt() }]) }, h('button.rthumb', { 'aria-label': 'Open ' + s.title, onclick: openIt }, thumb(s.deck.slides[0]!, s.deck, 260)),
         h('div.rmeta', h('b', s.title), h('small', new Date(s.modified).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) + ` · ${s.deck.slides.length} slides`)),
-        h('button.ib.rdel', { title: 'Delete from this device', 'aria-label': 'Delete ' + s.title, onclick: async () => { if (confirm(`Delete "${s.title}" from this device? Copies on Google Drive stay.`)) { await deleteSaved(s.id); void drawRecents(); } } }, ic('trash', 16)));
+        h('button.ib.rdel', { title: 'Delete from this device', 'aria-label': 'Delete ' + s.title, onclick: removeIt }, ic('trash', 16)));
       recents.append(card);
     }
   };
   const gal = h('div.tgal'), chips = h('div.tcats');
   const io = new IntersectionObserver((es) => es.forEach((en) => { if (!en.isIntersecting) return; io.unobserve(en.target); const t = TEMPLATES[Number((en.target as HTMLElement).dataset.i)]!; const d = deckFromTemplate(t); en.target.replaceChildren(thumb(d.slides[0]!, d, 240), h('b', t.name), h('small', t.cat + ' · ' + t.blurb)); }), { rootMargin: '200px' });
-  const cards = TEMPLATES.map((t, i) => { const c = h('button.tcard', { 'data-i': String(i), onclick: () => open(deckFromTemplate(t)) }, h('div.tph'), h('b', t.name), h('small', t.cat)); io.observe(c); return c; });
+  const cards = TEMPLATES.map((t, i) => { const c = h('button.tcard', { 'data-i': String(i), onclick: () => open(deckFromTemplate(t)), oncontextmenu: (e: MouseEvent) => openMenu(e, [{ icon: 'file', label: 'Use this design', f: () => open(deckFromTemplate(t)) }, { icon: 'grid', label: `Show only ${t.cat}`, f: () => showCat(t.cat) }, { icon: 'reset', label: 'Show all designs', f: () => showCat('All') }]) }, h('div.tph'), h('b', t.name), h('small', t.cat)); io.observe(c); return c; });
   const showCat = (cat: string) => { chips.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === cat)); gal.replaceChildren(...cards.filter((_, i) => cat === 'All' || TEMPLATES[i]!.cat === cat)); };
   TPL_CATS.forEach((c) => chips.append(h('button.chip', { onclick: () => showCat(c) }, c))); showCat('All');
   const tpl = h('div', chips, gal);
@@ -48,5 +52,6 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     ),
     h('footer.foot', h('div.wrap', h('div.fapps', h('b', 'More MeeBuilds Applications'), ...MEE_APPS.filter((a) => a.id !== 'meeslide').map((a) => h('a', { href: a.url, rel: 'noopener' }, h('b', a.name), h('small', a.blurb)))), h('p.hint', `Made by `, h('a', { href: MAKER.url, rel: 'noopener' }, MAKER.name), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: 'mailto:meeslide@meeket.in' }, 'meeslide@meeket.in'), ' · ', h('a', { href: 'https://meeket.in', rel: 'noopener' }, 'meeket.in'))));
   host.append(root);
+  rightClick(() => root.hidden ? null : [{ icon: 'newslide', label: 'New presentation', f: blank }, { icon: 'file', label: 'Open or import a file…', f: importDialog }, { icon: 'cloud', label: 'Open from Google Drive…', f: () => void openFromDriveUi().then(onOpen) }, '-', { icon: 'background', label: 'Switch light and dark', f: () => root.querySelector<HTMLElement>('.themebtn')?.click() }]);
   return { get shown() { return !root.hidden; }, show() { root.hidden = false; void drawRecents(); window.scrollTo(0, 0); }, hide() { root.hidden = true; } };
 }

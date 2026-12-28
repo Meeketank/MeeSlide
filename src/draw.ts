@@ -21,6 +21,7 @@ export function setTool(cv: Canvas, tool: Tool | null) {
   // shortcut: rubs out a whole stroke by its box, not by the ink itself; hit-test the path if people ask for finer control
   const rub = (e: PointerEvent) => { const [x, y] = at(e), hit = [...S.slide.els].reverse().find((o) => isDrawing(o) && x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h); if (hit) { S.slide.els = S.slide.els.filter((o) => o !== hit); commit('erase'); } };
   l.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
     e.preventDefault(); e.stopPropagation(); l.setPointerCapture(e.pointerId);
     if (pen.tool === 'eraser') { rubbing = true; rub(e); return; }
     pts = [at(e)]; const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', `0 0 ${S.deck.w} ${S.deck.h}`); path = document.createElementNS(SVG, 'path');

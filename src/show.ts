@@ -130,6 +130,7 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (k === 'Enter' && num) { goto(Math.min(order.length, parseInt(num, 10)) - 1); num = ''; jump.style.display = 'none'; e.preventDefault(); return; }
     if (num && k !== 'Shift') { num = ''; jump.style.display = 'none'; }
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (menu) { if (k === 'Escape') { stop(); shut(); root.focus(); return; } if (menu.contains(document.activeElement)) return; shut(); }
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n'].includes(k) && k !== 'n') { stop(); go(); }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { stop(); goBack(); }
     else if (k === 'Home') { stop(); goto(0); } else if (k === 'End') { stop(); goto(order.length - 1); }
@@ -151,9 +152,10 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (drawing) { const p = pt(e), c = ink.getContext('2d')!; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = tool === 'hl' ? 'rgba(255,230,0,.45)' : '#ff2d55'; c.lineWidth = tool === 'hl' ? 26 : 5; c.beginPath(); c.moveTo(lx, ly); c.lineTo(p.x, p.y); c.stroke(); lx = p.x; ly = p.y; }
     if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) moved = true;
   });
-  root.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; moved = false; if ((tool === 'pen' || tool === 'hl') && !(e.target as HTMLElement).closest('.hud')) { drawing = true; const p = pt(e); lx = p.x; ly = p.y; ink.setPointerCapture?.(e.pointerId); } });
+  root.addEventListener('pointerdown', (e) => { if (e.button || justShut || menu) return; sx = e.clientX; sy = e.clientY; moved = false; if ((tool === 'pen' || tool === 'hl') && !(e.target as HTMLElement).closest('.hud')) { drawing = true; const p = pt(e); lx = p.x; ly = p.y; ink.setPointerCapture?.(e.pointerId); } });
   root.addEventListener('pointerup', (e) => {
     const was = drawing; drawing = false;
+    if (e.button || justShut || menu) return;
     if (was || (e.target as HTMLElement).closest('.hud,.grid,.help,.notes')) return;
     const dx = e.clientX - sx;
     if (moved && Math.abs(dx) > 50) { if (dx < 0) go(); else goBack(); return; }
@@ -163,7 +165,22 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (link) { const u = link.dataset.href!; if (/^#\d+$/.test(u)) goto(parseInt(u.slice(1), 10) - 1); else if (/^(https?:|mailto:)/i.test(u)) window.open(u, '_blank', 'noopener'); return; }
     const r = root.getBoundingClientRect(); if (e.clientX - r.left < r.width * 0.25) goBack(); else go();
   });
-  root.addEventListener('contextmenu', (e) => { e.preventDefault(); goBack(); });
+  // right-click menu; built here because this file also runs alone inside an exported web page
+  let menu: HTMLElement | null = null, justShut = false;
+  const shut = () => { menu?.remove(); menu = null; };
+  root.addEventListener('contextmenu', (e) => {
+    e.preventDefault(); e.stopPropagation(); shut(); if (o.hideUi) return;
+    const m = menu = mk('ctx'); m.setAttribute('role', 'menu');
+    const it = (label: string, key: string, f: () => void, on = false) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); if (on) b.className = 'on'; b.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('small'), { textContent: key })); b.onclick = () => { shut(); f(); root.focus(); }; m.append(b); };
+    const line = () => m.append(document.createElement('hr')), has = (c: string) => root.classList.contains(c);
+    it('Next', 'Space', go); it('Back', 'Left arrow', goBack); it('First slide', 'Home', () => goto(0)); it('Last slide', 'End', () => goto(order.length - 1)); line();
+    it('All slides', 'G', () => toggle('showgrid'), has('showgrid')); it('Notes', 'N', () => toggle('shownotes'), has('shownotes')); it('Timer', 'T', () => toggle('showtimer'), has('showtimer')); line();
+    it('Arrow', '', () => setTool(''), !tool); it('Laser', 'L', () => setTool('laser'), tool === 'laser'); it('Pen', 'P', () => setTool('pen'), tool === 'pen'); it('Highlighter', 'H', () => setTool('hl'), tool === 'hl'); it('Erase the ink', 'E', clearInk); line();
+    it('Black screen', 'B', () => { root.classList.remove('whiteout'); toggle('blackout'); }, has('blackout')); it('White screen', 'W', () => { root.classList.remove('blackout'); toggle('whiteout'); }, has('whiteout')); it('Full screen', 'F', () => void fs(), !!document.fullscreenElement); line();
+    it('Keyboard keys', '?', () => toggle('showhelp')); it('End show', 'Esc', exit);
+    root.append(m); const r = root.getBoundingClientRect(); m.style.left = Math.max(6, Math.min(e.clientX - r.left, r.width - m.offsetWidth - 6)) + 'px'; m.style.top = Math.max(6, Math.min(e.clientY - r.top, r.height - m.offsetHeight - 6)) + 'px';
+  });
+  root.addEventListener('pointerdown', (e) => { justShut = false; if (menu && !menu.contains(e.target as Node)) { shut(); justShut = true; } }, true);
 
   // overview grid
   order.forEach((x, i) => { const g = mk('gi'); const r = renderSlide(x.s, deck, { still: true, fit: false }); const w = 220; r.style.transform = `scale(${w / deck.w})`; r.style.transformOrigin = '0 0'; g.style.height = (deck.h * w) / deck.w + 'px'; g.style.width = '100%'; g.style.maxWidth = w + 'px'; g.append(r, Object.assign(document.createElement('em'), { textContent: String(i + 1) })); g.onclick = () => { root.classList.remove('showgrid'); goto(i); }; grid.append(g); });

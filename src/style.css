@@ -58,7 +58,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
 .cv-stage, .cv-ov { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .cv-stage .sl { position: absolute; left: 0; top: 0; }
 .cv-stage.gridon::after { content: ''; position: absolute; inset: 0; background-image: linear-gradient(#7c5cff33 1px, transparent 1px), linear-gradient(90deg, #7c5cff33 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; }
-.cv-ov { pointer-events: none; }
+.cv-ov { pointer-events: none; } .el.held { touch-action: none; } .app.editor { touch-action: pan-x pan-y; -webkit-touch-callout: none; }
 .selbox { position: absolute; outline: calc(2px * var(--inv, 1)) solid var(--acc, #6d4aff); pointer-events: none; } .selbox.locked { outline-style: dashed; } .selbox.multi { outline-style: dashed; }
 .hd { position: absolute; width: calc(12px * var(--inv, 1)); height: calc(12px * var(--inv, 1)); margin: calc(-6px * var(--inv, 1)) 0 0 calc(-6px * var(--inv, 1)); background: #fff; border: calc(2px * var(--inv, 1)) solid #6d4aff; border-radius: 3px; pointer-events: auto; touch-action: none; }
 .hd-nw, .hd-se { cursor: nwse-resize; } .hd-ne, .hd-sw { cursor: nesw-resize; } .hd-n, .hd-s { cursor: ns-resize; } .hd-e, .hd-w { cursor: ew-resize; }

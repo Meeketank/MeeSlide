@@ -121,6 +121,10 @@
 .show .black { position: absolute; inset: 0; z-index: 15; display: none; }
 .show.blackout .black { display: block; background: #000; }
 .show.whiteout .black { display: block; background: #fff; }
+.show .ctx { position: absolute; z-index: 40; min-width: 210px; max-height: calc(100% - 12px); overflow: auto; padding: 6px; border-radius: 12px; background: #151a2ef7; box-shadow: 0 12px 40px #000a, 0 0 0 1px #ffffff1a; cursor: default; }
+.show .ctx button { width: 100%; display: flex; justify-content: space-between; gap: 24px; align-items: center; border: 0; border-radius: 7px; background: none; color: #fff; font: 500 14px 'Inter Variable', system-ui, sans-serif; padding: 6px 10px; text-align: left; cursor: pointer; }
+.show .ctx button:hover, .show .ctx button:focus-visible { background: #ffffff1f; outline: none; } .show .ctx button.on { background: #7c5cff66; }
+.show .ctx small { color: #aab1cc; font-size: 12px; } .show .ctx hr { border: 0; border-top: 1px solid #ffffff1f; margin: 5px 8px; }
 .show .endmsg { position: absolute; inset: 0; display: none; place-items: center; text-align: center; z-index: 8; background: #000c; font-size: 22px; }
 .tx { counter-reset: bn; }
 .tx .p[data-bul]::before { display: inline-block; width: 1.1em; text-indent: 0; }

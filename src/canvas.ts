@@ -32,7 +32,8 @@ export class Canvas {
     this.wrap.addEventListener('pointerdown', (e) => this.down(e));
     addEventListener('pointermove', (e) => this.move(e)); addEventListener('pointerup', (e) => this.up(e));
     this.wrap.addEventListener('dblclick', (e) => this.dbl(e));
-    this.wrap.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.setZoom((typeof this.zoom === 'number' ? this.zoom : this.scale) * (e.deltaY < 0 ? 1.1 : 0.9)); } }, { passive: false });
+    this.pinch();
+    addEventListener('pointercancel', () => this.cancelDrag());
     this.wrap.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     this.wrap.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])].filter((x) => /^(image|audio|video)\//.test(x.type)); if (f.length) { e.preventDefault(); const p = this.pt(e); void (async () => { for (const x of f) { try { await (x.type.startsWith('image/') ? addImageFile(x, p) : addMediaFile(x, p)); } catch (er) { toast((er as Error).message, 'err'); } } })(); } });
     on('slide', () => { this.stopEdit(); this.render(); }); on('deck', () => this.render());
@@ -40,7 +41,25 @@ export class Canvas {
     on('sel', () => { if (this.editing && !S.sel.includes(this.editing.id)) this.stopEdit(); this.paintOv(); });
   }
 
-  setZoom(z: 'fit' | number) { this.zoom = z === 'fit' ? 'fit' : clamp(z, 0.15, 3); this.fit(); }
+  setZoom(z: 'fit' | number) { this.zoom = z === 'fit' ? 'fit' : clamp(z, 0.15, 4); this.fit(); }
+  /** Zooms so that the slide point `p` sits under the screen point (x, y). */
+  zoomAt(z: number, x: number, y: number, p = this.pt({ clientX: x, clientY: y })) {
+    this.setZoom(z); const r = this.stage.getBoundingClientRect();
+    this.wrap.scrollLeft += r.left + p.x * this.scale - x; this.wrap.scrollTop += r.top + p.y * this.scale - y;
+  }
+  /** Two fingers on a touch screen: the slide follows them, zooming and moving. */
+  private pinch() {
+    let p: { x: number; y: number } | null = null, d0 = 1, z0 = 1;
+    const mid = (t: TouchList) => ({ x: (t[0]!.clientX + t[1]!.clientX) / 2, y: (t[0]!.clientY + t[1]!.clientY) / 2, d: Math.max(1, Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY)) });
+    this.wrap.addEventListener('touchstart', (e) => { if (e.touches.length !== 2) { p = null; return; } e.preventDefault(); this.cancelDrag(); const m = mid(e.touches); p = this.pt({ clientX: m.x, clientY: m.y }); d0 = m.d; z0 = this.scale; }, { passive: false });
+    this.wrap.addEventListener('touchmove', (e) => { if (!p || e.touches.length !== 2) return; e.preventDefault(); const m = mid(e.touches); this.zoomAt((z0 * m.d) / d0, m.x, m.y, p); }, { passive: false });
+    this.wrap.addEventListener('touchend', () => { p = null; });
+  }
+  /** Drops a drag that turned into something else (a pinch, a scroll) and puts everything back. */
+  private cancelDrag() {
+    const d = this.drag; this.drag = null; this.guides = []; if (!d) return;
+    if (d.moved && d.kind !== 'marquee') { for (const s of d.start) { const e = this.el(s.id); if (e) Object.assign(e, { x: s.x, y: s.y, w: s.w, h: s.h, r: s.r }); } fixConnectors(); this.render(); } else this.paintOv();
+  }
   fit() {
     if (!S.deck) return;
     const r = this.wrap.getBoundingClientRect(); if (!r.width) return;
@@ -67,6 +86,7 @@ export class Canvas {
   paintOv() {
     this.ov.replaceChildren(); if (!S.deck) return;
     const els = S.els();
+    this.slideEl?.querySelectorAll('.el.held').forEach((n) => n.classList.remove('held')); for (const e of els) if (!e.lock) this.nodeOf(e.id)?.classList.add('held'); // a finger drags what is selected and scrolls over the rest
     for (const e of els) {
       const b = document.createElement('div'); b.className = 'selbox' + (e.lock ? ' locked' : '');
       b.style.cssText = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;transform:rotate(${e.r}deg)`;
