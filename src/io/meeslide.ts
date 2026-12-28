@@ -2,6 +2,7 @@
 import JSZip from 'jszip';
 import type { Deck } from '../model';
 import { MEDIA, uid } from '../model';
+import { unsealBuf } from '../meeseal';
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/webm': 'weba', 'audio/wav': 'wav', 'audio/ogg': 'ogg' };
 const dataToBytes = (d: string) => { const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(d); if (!m) return null; const bin = m[2] ? atob(m[3]!) : decodeURIComponent(m[3]!); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { mime: m[1] ?? 'application/octet-stream', bytes: u }; };
@@ -17,7 +18,7 @@ export async function exportMeeSlide(deck: Deck): Promise<Blob> {
   return zip.generateAsync({ type: 'blob', mimeType: 'application/x-meeslide', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
 export async function importMeeSlide(buf: ArrayBuffer): Promise<Deck> {
-  const zip = await JSZip.loadAsync(buf);
+  const zip = await JSZip.loadAsync(await unsealBuf(buf));
   const f = zip.file('deck.json'); if (!f) throw new Error('This is not a MeeSlide file (deck.json is missing).');
   const deck = JSON.parse(await f.async('string')) as Deck;
   if (deck.v !== 1 || !Array.isArray(deck.slides)) throw new Error('This MeeSlide file looks damaged.');
