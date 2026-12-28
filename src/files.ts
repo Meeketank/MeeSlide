@@ -9,7 +9,8 @@ import { exportHandout, exportPdf } from './io/pdf';
 import { exportVideo, videoMs } from './io/video';
 import { mmss } from './media';
 import { deckFromCsv, deckFromImages, deckFromPdf, deckFromText, exportHtml, exportMarkdown, exportPngs, exportText } from './io/misc';
-import { DriveNeedsLink, DriveSignIn, deleteFromDrive, listDrive, openFromDrive, saveToDrive } from './drive';
+import { DriveNeedsLink, DriveSignIn, deleteFromDrive, listDrive, openFromDrive } from './drive';
+import { cloudState, saveCloudNow } from './sync';
 import { getState } from './account/account';
 import { openSignIn } from './account/ui';
 import type { Deck } from './model';
@@ -28,7 +29,28 @@ export async function busy<T>(label: string, run: (set: (txt: string) => void) =
   finally { close(); }
 }
 
-export async function saveDeckFile() { const blob = await exportMeeSlide(S.deck); download(blob, `${safe(S.deck.title)}.meeslide`); toast('Saved a copy. It opens in MeeSlide on any device.'); }
+type Picker = (o: object) => Promise<{ name: string; createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }> }>;
+/** Saves the deck as a .meeslide file. Browsers that can ask let you choose the folder and the name; the others use Downloads. */
+export async function saveDeckFile() {
+  const name = `${safe(S.deck.title)}.meeslide`, pick = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker;
+  try {
+    if (pick) { const f = await pick({ suggestedName: name, types: [{ description: 'MeeSlide presentation', accept: { 'application/x-meeslide': ['.meeslide'] } }] }), w = await f.createWritable(); await w.write(await exportMeeSlide(S.deck)); await w.close(); toast(`Saved as ${f.name}.`); return; }
+  } catch (e) { if ((e as Error).name === 'AbortError') return; /* the folder refused: fall back to a download */ }
+  download(await exportMeeSlide(S.deck), name); toast('Saved to your downloads. It opens in MeeSlide on any device.');
+}
+/** The Save button and Ctrl+S: what is saved already, and where else the deck can go. */
+export function saveDialog() {
+  const card = (icon: string, title: string, sub: string, f: () => void) => h('button.stc', { onclick: () => { close(); f(); } }, ic(icon, 22), h('b', title), h('small', sub));
+  void saveNow(); const user = !!getState().user, st = cloudState();
+  const now = !user ? 'This deck is saved in this browser as you work. Sign in and it saves itself to your Google Drive too.'
+    : st === 'saved' ? 'All changes are saved to your Google Drive and in this browser.' : st === 'allow' ? 'Google Drive needs your permission once. Until then your work is saved in this browser.'
+    : st === 'retry' ? 'Google Drive could not be reached. Your work is safe in this browser and MeeSlide keeps trying.' : 'You are signed in, so changes save themselves to your Google Drive and in this browser.';
+  const close = modal('Save', h('div', h('p', now), h('div.stgrid',
+    card('cloud', user ? 'Google Drive' : 'Sign in and save to Google Drive', user ? 'Save there right now' : 'Then every change saves itself', () => void saveToDriveUi()),
+    card('download', 'This device', 'showSaveFilePicker' in window ? 'Choose the folder and the name' : 'A MeeSlide file you can open and edit again', () => void saveDeckFile()),
+    card('film', 'PowerPoint', 'A .pptx file for PowerPoint or Google Slides', () => void exportAs('pptx')),
+    card('file', 'PDF', 'For printing or sending', () => void exportAs('pdf')))), { wide: true });
+}
 
 export type ExportKind = 'video' | 'notes' | `handout${2 | 4 | 6 | 9}` | 'pptx' | 'pdf' | 'png' | 'pngs' | 'html' | 'md' | 'txt';
 /** Videos are made in real time, so this one asks first and can be stopped. */
@@ -97,13 +119,13 @@ export function importDialog() {
 
 // ---- Google Drive ------------------------------------------------------------------------------
 function driveFail(e: unknown) {
-  if (e instanceof DriveNeedsLink) { modal('Allow Google Drive once', h('div', h('p', 'MeeSlide saves to your own Google Drive using the same one-time permission as the other MeeBuilds Applications. It can only see files that MeeBuilds Applications created, never the rest of your Drive.'), h('button.btn.pri.big', { onclick: () => location.assign(e.url) }, 'Allow Google Drive'))); return; }
+  if (e instanceof DriveNeedsLink) { modal('Allow Google Drive once', h('div', h('p', 'MeeSlide saves to your own Google Drive using the same one-time permission as the other MeeBuilds Applications. It can only see files that MeeBuilds Applications created, never the rest of your Drive.'), h('button.btn.pri.big', { onclick: async () => { await saveNow(); if (S.deck) sessionStorage.setItem('meeslide.back', S.deck.id); location.assign(e.url); } }, 'Allow Google Drive'))); return; }
   if (e instanceof DriveSignIn) { toast('Sign in to MeeBuilds to use Google Drive.', 'err'); openSignIn(); return; }
   toast((e as Error).message, 'err');
 }
 export async function saveToDriveUi() {
   if (!getState().user) { toast('Sign in to MeeBuilds to save to Google Drive.', 'err'); openSignIn(); return; }
-  await busy('Saving to Google Drive…', async () => { try { await saveToDrive(S.deck); await saveNow(); toast('Saved to your Google Drive as ' + S.deck.title + '.meeslide'); } catch (e) { driveFail(e); } });
+  await busy('Saving to Google Drive…', async () => { try { await saveNow(); await saveCloudNow(S.deck); toast('Saved to your Google Drive as ' + S.deck.title + '.meeslide'); } catch (e) { driveFail(e); } });
 }
 export async function openFromDriveUi() {
   if (!getState().user) { toast('Sign in to MeeBuilds to use Google Drive.', 'err'); openSignIn(); return; }
@@ -116,16 +138,14 @@ export async function openFromDriveUi() {
 }
 
 export async function shareUi() {
-  const { shareDrive } = await import('./drive'); const { startSync } = await import('./sync');
+  const { shareDrive } = await import('./drive');
   if (!S.deck.drive?.id) { await saveToDriveUi(); if (!S.deck.drive?.id) return; }
   const id = S.deck.drive.id, email = h('input', { type: 'email', placeholder: 'friend@gmail.com', 'aria-label': 'Their Google email' });
   const role = h('select', { 'aria-label': 'Access' }, h('option', { value: 'writer' }, 'Can edit'), h('option', { value: 'reader' }, 'Can view'));
-  const live = h('input', { type: 'checkbox', checked: !!S.deck.drive.live });
-  live.addEventListener('change', () => { S.deck.drive = { id, live: live.checked }; if (live.checked) startSync(); toast(live.checked ? 'Live sync is on while this deck is open.' : 'Live sync is off.'); });
   const link = `${location.origin}/?open=${id}`;
   modal('Share this deck', h('div.fr', h('p', 'Google emails them an invite. The deck stays in your Google Drive.'), h('div.row2', email, role),
     h('button.btn.pri', { onclick: async () => { const v = email.value.trim(); if (!/^\S+@\S+\.\S+$/.test(v)) { toast('Type a full email address.', 'err'); return; } try { await shareDrive(id, v, role.value as 'writer'); toast(`Shared with ${v}`); email.value = ''; } catch (e) { driveFail(e); } } }, 'Share'),
-    h('label.chk', live, 'Live sync: save as I type and pull in changes from others'),
+    h('p.hint', 'Changes save as you type, and changes from others come in within about 15 seconds.'),
     h('p.hint', 'Link for people you shared with: '), h('input.wide', { readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
     h('p.hint', 'The newest save wins, so avoid editing the same box at the same time.')));
 }

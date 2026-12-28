@@ -21,7 +21,8 @@ import { openMenu, rightClick, textItems } from './rightclick';
 import { accountButton } from './account/ui';
 import { alignItems, arrangeItems, createRibbon, handoutItems, paste as pasteAny, sectionDialog } from './ribbon';
 import { layoutGallery } from './layoutpick';
-import { busy, download, saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
+import { cloudState, onCloud } from './sync';
+import { busy, download, saveDeckFile, saveDialog, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
 
 export interface EditorApi { show: () => void; hide: () => void; root: HTMLElement; present: (from?: number) => void }
@@ -30,7 +31,9 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const root = h('div.app.editor', { hidden: true });
   const title = h('input.title', { 'aria-label': 'Presentation title', maxLength: 120, onchange: () => { S.deck.title = title.value.trim() || 'Untitled deck'; commit('title'); } });
   const undoB = h('button.ib', { title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => undo() }, ic('undo')), redoB = h('button.ib', { title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', onclick: () => redo() }, ic('redo'));
-  const saved = h('span.savedtag', '');
+  const savedTxt = h('span', 'Save'), saved = h('button.savedtag', { onclick: () => saveDialog(), title: 'Save (Ctrl+S)' }, ic('cloud', 17), savedTxt);
+  const sayCloud = (local?: string) => { const c = cloudState(), t = c === 'saved' ? 'Saved to Drive' : c === 'saving' ? 'Saving to Drive' : c === 'allow' ? 'Allow Google Drive' : c === 'retry' ? 'Drive is offline' : local ?? 'Save'; savedTxt.textContent = t; saved.dataset.c = c; saved.setAttribute('aria-label', t === 'Save' ? 'Save' : `Save. ${t}`); };
+  onCloud(sayCloud);
   const main = h('div.main'), slidesCol = h('div.slides'), center = h('div.center'), inspHost = h('div.insphost');
   let cv!: Canvas, insp!: Inspector;
 
@@ -41,7 +44,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const master = () => { setMaster(true); root.classList.add('mastering'); toast('Slide master: things you add here show behind every slide.'); };
   const fileMenu = (b: HTMLElement) => menu(b, [
     { icon: 'plus', label: 'New presentation…', f: () => newDeckDialog() }, { icon: 'file', label: 'Open file…', sub: '.meeslide, .pptx, .pdf', f: () => void openAnyFile() }, { icon: 'cloud', label: 'Open from Google Drive…', f: () => void openFromDriveUi() }, { icon: 'upload', label: 'Import into this deck…', f: () => importDialog() },
-    'Save', { icon: 'cloud', label: 'Save to Google Drive', f: () => void saveToDriveUi() }, { icon: 'download', label: 'Save a copy on this device', sub: 'Ctrl+S', f: () => void saveDeckFile() }, { icon: 'share', label: 'Share and live sync…', f: () => void shareUi() }, { icon: 'history', label: 'Earlier versions…', f: () => void versionsDialog() },
+    'Save', { icon: 'check', label: 'Save…', sub: 'Ctrl+S', f: () => saveDialog() }, { icon: 'cloud', label: 'Save to Google Drive', f: () => void saveToDriveUi() }, { icon: 'download', label: 'Save a copy on this device', f: () => void saveDeckFile() }, { icon: 'share', label: 'Share…', f: () => void shareUi() }, { icon: 'history', label: 'Earlier versions…', f: () => void versionsDialog() },
     'Download as', { icon: 'pptx', label: 'PowerPoint (.pptx)', f: () => void exportAs('pptx') }, { icon: 'pdf', label: 'PDF', sub: 'Ctrl+P', f: () => void exportAs('pdf') }, { icon: 'film', label: 'Video…', f: () => void exportAs('video') }, { icon: 'webpage', label: 'Web page (.html)', f: () => void exportAs('html') }, { icon: 'picture', label: 'This slide as a picture', f: () => void exportAs('png') }, { icon: 'sorter', label: 'All slides as pictures', f: () => void exportAs('pngs') }, { icon: 'notes', label: 'Markdown outline', f: () => void exportAs('md') }, { icon: 'case', label: 'Plain text', f: () => void exportAs('txt') },
     'Print', { icon: 'print', label: 'Handouts and notes pages…', f: () => popover(b, menuBox(handoutItems()), { w: 'auto' }) },
     '-', { icon: 'home', label: 'Back to the start page', f: () => { void saveNow(); goHome(); } }]);
@@ -183,9 +186,9 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     document.documentElement.style.setProperty('--slide-bg', themeOf(S.deck).dark ? '#0b1020' : '#e9edf5');
   };
   let tt = 0;
-  on('change', () => { refreshUi(); clearTimeout(tt); tt = window.setTimeout(drawList, 220); saved.textContent = 'Saving…'; });
+  on('change', () => { refreshUi(); clearTimeout(tt); tt = window.setTimeout(drawList, 220); sayCloud(S.dirty ? 'Saving' : undefined); });
   on('slide', () => { drawList(); refreshUi(); }); on('deck', () => { drawList(); refreshUi(); });
-  on('saved', () => { saved.textContent = 'Saved on this device'; setTimeout(() => { if (saved.textContent === 'Saved on this device') saved.textContent = ''; }, 2500); });
+  on('saved', () => sayCloud('Saved in this browser'));
   cv.onZoom = showZoom;
 
   const present = (from = 0, notes = false, loop = false) => { show(from, { notes, loop }); };
@@ -242,7 +245,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     if (root.hidden || document.querySelector('.show,.mback')) return;
     const t = e.target as HTMLElement; const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-    if (mod && k === 's') { e.preventDefault(); void saveDeckFile(); return; }
+    if (mod && k === 's') { e.preventDefault(); saveDialog(); return; }
     if (e.key === 'F5') { e.preventDefault(); present(e.shiftKey ? S.cur : 0); return; }
     if (mod && k === 'l' && e.shiftKey && !t.isContentEditable) { e.preventDefault(); connectSelection(); return; }
     if (mod && k === 'f' && !e.shiftKey) { e.preventDefault(); findDialog(); return; }

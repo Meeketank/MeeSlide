@@ -45,7 +45,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30; }
 .topbar .logo { padding: 2px; } .brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text); font: 800 20px Outfit, sans-serif; letter-spacing: -.02em; }
 .navlink { text-decoration: none; color: var(--muted); font-weight: 500; padding: 6px 8px; border-radius: 8px; } .navlink:hover { background: var(--surface2); color: var(--text); }
-.savedtag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.savedtag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; } .savedtag:hover { background: var(--hover, rgba(127,127,127,.14)); color: inherit; } .savedtag[data-c=saved] svg { color: #1f9d63; } .savedtag[data-c=allow], .savedtag[data-c=retry] { color: #c2620a; }
 .acctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-weight: 600; } .acctbtn.wait { opacity: .6; }
 .avatar { border-radius: 50%; object-fit: cover; } .avatar.ph { display: inline-grid; place-items: center; background: var(--acc); color: var(--acc-text); font-weight: 700; }
 

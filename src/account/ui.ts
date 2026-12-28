@@ -39,8 +39,8 @@ async function quickSignIn() {
 export function openSignIn() {
   const err = h('p.amsg.err', { role: 'alert' });
   const btn = h('button.btn.pri.big', { onclick: async () => { btn.disabled = true; err.textContent = ''; const e = await signIn(); btn.disabled = false; if (e) err.textContent = e; else { close(); const st = getState(); if (st.banned) toast(BANNED_MESSAGE, 'err'); else if (st.needsProfile) openAccount(); else toast('Signed in.'); } } }, ic('user', 18), ' Continue with Google');
-  const close = modal('Sign in to MeeBuilds', h('div', h('p', 'One account for MeeSlide, MeeBI, MeeForms, MeeSite and the other MeeBuilds Applications. Signing in is optional: the editor works without it, and signing in lets you save to your own Google Drive.'),
-    h('p.hint', 'Your slides are never uploaded unless you choose Save to Google Drive. The account keeps only your name, email, picture and any details you add.'), btn, err,
+  const close = modal('Sign in to MeeBuilds', h('div', h('p', 'One account for MeeSlide, MeeBI, MeeForms, MeeSite and the other MeeBuilds Applications. Signing in is optional: the editor works without it, and signing in saves your work to your own Google Drive by itself.'),
+    h('p.hint', 'While you are signed in, decks you edit are saved to your own Google Drive, never to our servers. The account keeps only your name, email, picture and any details you add.'), btn, err,
     h('p.hint', 'By continuing you agree to the ', h('a', { href: '/terms' }, 'Terms'), ' and the ', h('a', { href: '/privacy' }, 'Privacy Policy'), '.')));
 }
 export function accountButton() {

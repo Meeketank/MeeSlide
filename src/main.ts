@@ -75,7 +75,8 @@ const sp = document.getElementById('splash'); if (sp) { setTimeout(() => sp.clas
 
 // coming back from the Google Drive permission screen: reopen the deck that was being saved
 const q = new URLSearchParams(location.search);
-if (q.get('drive')) { history.replaceState(null, '', location.pathname); toast(q.get('drive') === 'ok' ? 'Google Drive is allowed. Press Save to Google Drive again.' : 'Google Drive was not allowed.', q.get('drive') === 'ok' ? 'ok' : 'err'); }
+if (q.get('drive')) { history.replaceState(null, '', location.pathname); toast(q.get('drive') === 'ok' ? 'Google Drive is allowed. Your decks save there by themselves now.' : 'Google Drive was not allowed.', q.get('drive') === 'ok' ? 'ok' : 'err');
+  const back = sessionStorage.getItem('meeslide.back'); sessionStorage.removeItem('meeslide.back'); if (back) void loadDeck(back).then((d) => { if (d) { openDeck(d); enter(); } }); }
 const open = q.get('open');
 if (open) { history.replaceState(null, '', location.pathname); void openFromDrive(open).then((d) => { openDeck(d); enter(); }).catch((e) => toast((e as Error).message, 'err')); }
 void loadDeck; void S;

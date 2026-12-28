@@ -1,5 +1,5 @@
 // Earlier versions of each deck, kept in this browser so a mistake found days later can still be undone.
-import { S, on, replaceDeck } from './store';
+import { S, on, replaceDeck, storeMedia } from './store';
 import { h, toast } from './dom';
 import { modal } from './ui';
 import { thumb } from './render';
@@ -12,12 +12,12 @@ const db = () => dbp ??= new Promise((ok, no) => { const r = indexedDB.open('mee
 const run = async <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => { const s = (await db()).transaction('v', mode).objectStore('v'); return new Promise<T>((ok, no) => { const r = f(s); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
 const list = async (id: string) => (await run<Version[]>('readonly', (s) => s.index('deck').getAll(id))).sort((a, b) => b.at - a.at);
 
-/** Keeps the deck as it is now, unless a fresh version exists already. */
-export async function keepVersion(force = false) {
+/** Keeps a deck (the open one as it is now, unless told otherwise) as an earlier version, unless a fresh version exists already. */
+export async function keepVersion(force = false, d = S.deck, id = d.id) {
   try {
-    const d = S.deck, js = JSON.stringify(d), all = await list(d.id);
+    const js = await storeMedia(d), all = await list(id);
     if (all[0] && (all[0].js === js || (!force && Date.now() - all[0].at < EVERY))) return;
-    await run('readwrite', (s) => s.add({ deck: d.id, at: Date.now(), js })); for (const v of all.slice(KEEP - 1)) await run('readwrite', (s) => s.delete(v.n!));
+    await run('readwrite', (s) => s.add({ deck: id, at: Date.now(), js })); for (const v of all.slice(KEEP - 1)) await run('readwrite', (s) => s.delete(v.n!));
   } catch { /* storage full or blocked: editing goes on without versions */ }
 }
 export const watchVersions = () => on('saved', () => void keepVersion());

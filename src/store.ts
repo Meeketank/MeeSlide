@@ -1,5 +1,5 @@
 // Editor state: the open deck, selection, undo/redo and autosave to this browser (IndexedDB).
-import type { Deck, El, Slide } from './model';
+import type { Deck, DriveLink, El, Slide } from './model';
 import { emSpacing, MEDIA, clone, uid } from './model';
 
 type Ev = 'change' | 'sel' | 'slide' | 'deck' | 'saved';
@@ -13,7 +13,6 @@ export const S = {
   sel: [] as string[],
   clip: [] as El[],
   dirty: false,
-  saving: false,
   lastSaved: 0,
   master: false,
   get slide(): Slide { if (this.master) return (this.deck.master ??= { id: 'master', els: [], bg: { paint: 'th:bg' }, tr: { fx: 'none', dur: 0 }, notes: '', anims: [] }); return this.deck.slides[Math.min(this.cur, this.deck.slides.length - 1)]!; },
@@ -62,7 +61,7 @@ export async function replaceDeck(d: Deck) { await loadMedia(d); past.push(prev)
 export const canUndo = () => past.length > 0;
 export const canRedo = () => future.length > 0;
 function restore(js: string) {
-  const d = JSON.parse(js) as Deck; S.deck = d; prev = js; lastKey = '';
+  const d = JSON.parse(js) as Deck; d.drive = S.deck.drive; S.deck = d; prev = js; lastKey = '';
   S.cur = Math.min(S.cur, d.slides.length - 1);
   S.sel = S.sel.filter((id) => S.slide.els.some((e) => e.id === id));
   S.dirty = true; emit('deck'); emit('slide'); emit('sel'); emit('change'); scheduleSave();
@@ -120,16 +119,27 @@ export const loadDeck = async (id: string): Promise<Deck | null> => {
 };
 export const deleteSaved = async (id: string) => { try { await tx('decks', 'readwrite', (s) => s.delete(id)); } catch { /* ignore */ } };
 const stored = new Set<string>();
-export async function saveNow() {
-  if (!S.deck || S.saving) return; S.saving = true;
-  try {
-    const used = new Set<string>(); const js = JSON.stringify(S.deck, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) used.add(v.slice(2)); return v; });
-    for (const m of used) if (!stored.has(m) && MEDIA.has(m)) { await tx('media', 'readwrite', (s) => s.put(MEDIA.get(m)!, m)); stored.add(m); }
-    await tx('decks', 'readwrite', (s) => s.put({ id: S.deck.id, title: S.deck.title, modified: S.deck.modified, deck: JSON.parse(js) }));
-    S.dirty = false; S.lastSaved = Date.now(); emit('saved');
-  } catch { /* storage full or blocked: the person still has Save as file */ }
-  S.saving = false;
+/** Keeps the pictures and sounds a deck uses in this browser and returns the deck as text. */
+export async function storeMedia(d: Deck) {
+  const used = new Set<string>(); const js = JSON.stringify(d, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) used.add(v.slice(2)); return v; });
+  for (const m of used) if (!stored.has(m) && MEDIA.has(m)) { await tx('media', 'readwrite', (s) => s.put(MEDIA.get(m)!, m)); stored.add(m); }
+  return js;
 }
+let chain: Promise<void> = Promise.resolve();
+/** One write at a time, so a slow save can never land on top of a newer one. */
+const inTurn = (f: () => Promise<void>) => (chain = chain.then(f).catch(() => undefined)); // storage full or blocked: the person still has Save as file
+/** Remembers where a deck lives on Google Drive, also when another deck was opened during the upload. */
+export const linkDrive = (id: string, drive: DriveLink) => {
+  if (S.deck?.id === id) S.deck.drive = drive;
+  return inTurn(async () => { const r = await tx<Saved | undefined>('decks', 'readonly', (s) => s.get(id) as IDBRequest<Saved | undefined>); if (r) { r.deck.drive = drive; await tx('decks', 'readwrite', (s) => s.put(r)); } });
+};
+export const saveNow = () => inTurn(async () => {
+  const d = S.deck; if (!d) return; const at = d.modified;
+  const js = await storeMedia(d);
+  await tx('decks', 'readwrite', (s) => s.put({ id: d.id, title: d.title, modified: d.modified, deck: JSON.parse(js) }));
+  if (S.deck.id === d.id && S.deck.modified === at) S.dirty = false;
+  S.lastSaved = Date.now(); emit('saved');
+});
 let st = 0;
 function scheduleSave() { clearTimeout(st); st = window.setTimeout(() => void saveNow(), 900); }
 addEventListener('pagehide', () => { if (S.dirty) void saveNow(); });

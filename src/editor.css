@@ -88,7 +88,7 @@ svg .bar { stroke: var(--bar, var(--ia)); stroke-width: 4; stroke-linecap: butt;
   .status .mob { display: inline-flex; } .zoomer, .status .lbl, .status .sdiv { display: none; } .status .ib { min-width: 34px; } .status > span:first-child { white-space: nowrap; } .status { height: 36px; }
 }
 @media (max-width: 600px) {
-  .editor .topbar { padding: 4px 6px 0; } .editor .savedtag, .shareb { display: none; } .title { flex: 1 1 60px; width: auto; } .ribbon { padding: 0 6px; } .rright { padding-left: 4px; } .rright .present span { display: none; } .rtab { padding: 0 9px; }
+  .editor .topbar { padding: 4px 6px 0; } .editor .savedtag { margin: 0; padding: 0; min-width: 40px; min-height: 40px; justify-content: center; } .editor .savedtag span, .shareb { display: none; } .title { flex: 1 1 60px; width: auto; } .ribbon { padding: 0 6px; } .rright { padding-left: 4px; } .rright .present span { display: none; } .rtab { padding: 0 9px; }
   .rbody, .rpanel { height: 78px; } .rpanel { padding: 3px; } .rg[data-lv="2"] { padding: 0 2px; } .rg[data-lv="2"] > .fold { height: 70px; min-width: 50px; padding: 4px 2px 0; font-size: 11px; } .rfold { display: none; } .rfly .rb.mini { width: 34px; height: 34px; } .rfly .rb.mini:has(.cv) { width: 42px; } .rfly .rb.sm { height: 34px; } .rfly .rcol { grid-template-rows: repeat(3, 34px); } .rfly .rb.arrow { height: 34px; width: 22px; }
 }
 

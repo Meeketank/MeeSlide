@@ -3,7 +3,8 @@
 // MeeBuilds, so MeeSlide can only touch files that MeeBuilds Applications created, never the rest of your Drive.
 import { MEEFORMS_API, getState, idToken } from './account/account';
 import { exportMeeSlide, importMeeSlide } from './io/meeslide';
-import type { Deck } from './model';
+import type { Deck, DriveLink } from './model';
+import { cloudIsNewer } from './model';
 
 const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
 const MIME = 'application/x-meeslide';
@@ -41,7 +42,9 @@ export async function listDrive(): Promise<DriveFile[]> {
   const r = await call(`${API}/files?q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime%20desc&pageSize=100&spaces=drive`);
   return ((await r.json()) as { files: DriveFile[] }).files;
 }
-export async function saveToDrive(deck: Deck): Promise<string> {
+/** Writes the deck to its own Drive file, making one the first time, and returns where it is. */
+export async function saveToDrive(deck: Deck): Promise<DriveLink> {
+  const saved = deck.modified;
   const blob = await exportMeeSlide(deck); const name = `${deck.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Untitled deck'}.meeslide`;
   const meta = { name, mimeType: MIME, appProperties: { app: 'meeslide', deck: deck.id }, description: 'A MeeSlide presentation. Open it at meeslide.meeket.in.' };
   const b = '----meeslide' + Math.random().toString(36).slice(2);
@@ -49,18 +52,18 @@ export async function saveToDrive(deck: Deck): Promise<string> {
   const headers = { 'Content-Type': `multipart/related; boundary=${b}` };
   const send = (id?: string) => call(id ? `${UP}/files/${id}?uploadType=multipart&fields=id,modifiedTime` : `${UP}/files?uploadType=multipart&fields=id,modifiedTime`, { method: id ? 'PATCH' : 'POST', headers, body });
   let r: Response;
-  try { r = await send(deck.drive?.id); } catch (e) { if (deck.drive?.id && /not found|404/i.test((e as Error).message)) { deck.drive = null; r = await send(); } else throw e; }
-  const j = (await r.json()) as { id: string; modifiedTime?: string }; deck.drive = { id: j.id, live: deck.drive?.live }; if (j.modifiedTime) known.set(j.id, j.modifiedTime); return j.id;
+  try { r = await send(deck.drive?.id); } catch (e) { if (deck.drive?.id && gone(e)) { deck.drive = null; r = await send(); } else throw e; }
+  const j = (await r.json()) as { id: string; modifiedTime?: string }; return deck.drive = { id: j.id, at: j.modifiedTime, saved };
 }
-const known = new Map<string, string>(); // newest modifiedTime this browser has seen for each file
+const gone = (e: unknown) => /not found|404/i.test((e as Error).message);
 export async function openFromDrive(id: string): Promise<Deck> {
-  const m = await (await call(`${API}/files/${id}?fields=modifiedTime`)).json() as { modifiedTime?: string }; if (m.modifiedTime) known.set(id, m.modifiedTime);
-  const r = await call(`${API}/files/${id}?alt=media`); const d = await importMeeSlide(await r.arrayBuffer()); d.drive = { id }; return d;
-}
-/** True when someone else saved a newer copy since this browser last saved or opened it. */
-export async function driveHasNewer(id: string): Promise<boolean> {
   const m = await (await call(`${API}/files/${id}?fields=modifiedTime`)).json() as { modifiedTime?: string };
-  return !!m.modifiedTime && !!known.get(id) && new Date(m.modifiedTime).getTime() > new Date(known.get(id)!).getTime();
+  const r = await call(`${API}/files/${id}?alt=media`); const d = await importMeeSlide(await r.arrayBuffer()); d.drive = { id, at: m.modifiedTime, saved: d.modified }; return d;
+}
+/** True when a newer copy was saved elsewhere since this deck was last saved or opened here. */
+export async function driveHasNewer(d: Deck): Promise<boolean> {
+  try { const m = await (await call(`${API}/files/${d.drive!.id}?fields=modifiedTime`)).json() as { modifiedTime?: string }; return !!m.modifiedTime && cloudIsNewer(d, m.modifiedTime); }
+  catch (e) { if (gone(e)) return false; throw e; }
 }
 /** Shares the file with a person by email. They get an email from Google. */
 export async function shareDrive(id: string, email: string, role: 'writer' | 'reader') {

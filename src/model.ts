@@ -66,9 +66,11 @@ export interface Theme {
   swatches: string[];
   dark: boolean;
 }
+/** Where a deck lives on Google Drive. at: Google's time of the copy last seen here. saved: the deck's `modified` that copy holds. */
+export interface DriveLink { id: string; at?: string; saved?: number }
 export interface Deck {
   v: 1; id: string; title: string; w: number; h: number; theme: string;
-  slides: Slide[]; created: number; modified: number; drive?: { id: string; live?: boolean } | null;
+  slides: Slide[]; created: number; modified: number; drive?: DriveLink | null;
   customTheme?: Theme | null;
   master?: Slide;
   norec?: boolean;             // present without the recorded voice and timings
@@ -100,7 +102,8 @@ export function newSlide(o: Partial<Slide> = {}): Slide {
 }
 export function newDeck(title = 'Untitled deck', theme = 'aurora', size = 'wide'): Deck {
   const s = SIZES[size] ?? SIZES.wide!;
-  return { v: 1, id: uid('d'), title, w: s.w, h: s.h, theme, slides: [], created: Date.now(), modified: Date.now() };
+  const now = Date.now();
+  return { v: 1, id: uid('d'), title, w: s.w, h: s.h, theme, slides: [], created: now, modified: now };
 }
 /** Pictures live outside the slide data ("m:id") so undo history stays small. */
 export const MEDIA = new Map<string, string>();
@@ -127,3 +130,7 @@ export function caseText(t: string, how: Case): string {
 
 /** Letter spacing is kept in em. Designs write it in pixels, and nothing real is as wide as 1em, so 1 and up means pixels. */
 export const emSpacing = (ls: number, size: number) => (ls >= 1 ? Math.round((ls / size) * 1000) / 1000 : ls);
+/** True when a deck holds edits that Google Drive does not have yet. Untouched templates stay out of Drive. */
+export const needsCloud = (d: Pick<Deck, 'created' | 'modified' | 'drive'>) => (d.drive ? !!d.drive.saved && d.modified > d.drive.saved : d.modified > d.created);
+/** True when the Drive copy was saved after the one this deck came from. Older links have no time, so the last edit plus a minute stands in. */
+export const cloudIsNewer = (d: Pick<Deck, 'modified' | 'drive'>, driveTime: string) => new Date(driveTime).getTime() > (d.drive?.at ? new Date(d.drive.at).getTime() : d.modified + 60_000);
