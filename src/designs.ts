@@ -24,7 +24,7 @@ const ill = (id: string, x: number, y: number, s: number, ctx: Ctx, o: Partial<E
 const card = (x: number, y: number, w: number, h: number, o: Partial<El> = {}): El =>
   shp('round', x, y, w, h, 'th:card', { rad: 26, name: 'Card', shadow: { x: 0, y: 10, b: 28, c: '#00000026' }, ...o });
 const pill = (t: string, x: number, y: number, w: number, fill: string, o: Partial<El> = {}): El[] => [
-  shp('pill', x, y, w, 40, fill, { name: 'Chip' }),
+  shp('pill', x, y, w, 40, fill, { name: 'Chip', ...o }),
   ctr(txt(t.toUpperCase(), x + 8, y + 6, w - 16, 30, { size: 17, color: '#ffffff', ls: 2, name: 'Chip label', auto: false })),
 ];
 const head = (d: Deck, b: Blk, kicker: string, ctx?: Ctx, o: Partial<El> = {}): El[] => [
@@ -47,7 +47,7 @@ const rich = (t: string, x: number, y: number, w: number, h: number, o: Partial<
 };
 const num = (s: string) => { const m = /([\d.]+)/.exec(s.replace(/,/g, '')); return m ? parseFloat(m[1]!) : 0; };
 const seed = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
-const chartEl = (d: Deck, kind: 'bar' | 'line' | 'area' | 'donut' | 'hbar', labels: string[], vals: number[], x: number, y: number, w: number, h: number, title?: string): El =>
+const chartEl = (_d: Deck, kind: 'bar' | 'line' | 'area' | 'donut' | 'hbar', labels: string[], vals: number[], x: number, y: number, w: number, h: number, title?: string): El =>
   newEl('chart', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), font: 'body', color: 'th:text', name: 'Chart',
     chart: { kind, labels, series: [{ name: title ?? 'Value', vals }], colors: ['th:a1', 'th:a2', 'th:a3', 'th:a4', 'th:a5'], legend: kind === 'donut', values: true, title } });
 const valsFrom = (items: string[], n = 6): number[] => {
