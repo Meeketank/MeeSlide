@@ -10,8 +10,8 @@ import { pickIllustration } from './layouts';
 import { EXTRA_SLIDES } from './template-content';
 
 export interface Blk { title: string; items: string[]; quote?: string }
-export interface Concept { label: string; cover: string; seq: string[]; extra: string[]; close: string; font?: string; caps?: boolean }
-interface Ctx { hero: string; ills: string; i: number; n: number; cat: string; name: string; font?: string }
+export interface Concept { label: string; cover: string; seq: string[]; extra: string[]; close: string; font?: string; caps?: boolean; pro?: boolean }
+interface Ctx { hero: string; ills: string; i: number; n: number; cat: string; name: string; font?: string; pro?: boolean }
 
 const A = (i: number) => `th:a${(i % 5) + 1}`;
 const txt = (t: string, x: number, y: number, w: number, h: number, o: Partial<El> = {}): El =>
@@ -214,6 +214,15 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
  *  small illustration, so covers read as composed scenes, not one sticker on a blob. */
 function scene(d: Deck, ctx: Ctx): El[] {
   const W = d.w, H = d.h, k = seed(ctx.name);
+  if (ctx.pro) {
+    const dots = Array.from({ length: 20 }, (_, i) => shp('ellipse', W * 0.88 + (i % 5) * 22, H * 0.08 + Math.floor(i / 5) * 22, 6, 6, 'th:a1', { op: 0.35, name: 'Scene dot' }));
+    return [
+      shp('rect', 0, 0, W, 10, { g: ['th:a1', 'th:a2'], a: 90 }, { name: 'Scene band' }),
+      shp('rect', W * 0.07, H * 0.9, W * 0.86, 2, 'th:text', { op: 0.25, name: 'Scene rule' }),
+      shp('ellipse', W * 0.8, -H * 0.42, 460, 460, null, { stroke: { c: 'th:a1', w: 2 }, op: 0.22, name: 'Scene ring' }),
+      ...dots,
+    ];
+  }
   const dots = Array.from({ length: 12 }, (_, i) => shp('ellipse', W * 0.86 + (i % 4) * 26, H * 0.07 + Math.floor(i / 4) * 26, 9, 9, A(i + k), { op: 0.55, name: 'Scene dot' }));
   return [
     shp('ellipse', W * (0.62 + (k % 3) * 0.06), -H * 0.34, 520, 520, null, { stroke: { c: 'th:a2', w: 3 }, op: 0.35, name: 'Scene ring' }),
@@ -592,11 +601,12 @@ export const conceptOf = (name: string): Concept => {
 };
 export const CONCEPT_LABELS = CONCEPTS;
 
-export interface TplLike { cat: string; name: string; theme: string; tx: string; an: string; outline: string }
+export interface ExtraLike { title: string; kind: string; items: string[] }
+export interface TplLike { cat: string; name: string; theme: string; tx: string; an: string; outline: string; concept?: Concept; extra?: ExtraLike[] }
 export interface LookLike { kit: number; style: string; hero: string }
 
 export function designDeck(t: TplLike, look: LookLike): Deck {
-  const concept = conceptOf(t.name);
+  const concept = t.concept ?? conceptOf(t.name);
   const d = newDeck(t.name, t.theme, 'wide');
   const outline = parseOutline(t.outline);
   const lastBlock = outline[outline.length - 1]!;
@@ -605,11 +615,11 @@ export function designDeck(t: TplLike, look: LookLike): Deck {
   type Plan = { b: Blk; kind: string };
   const plan: Plan[] = body.map((b, i) => ({ b, kind: i === 0 ? 'cover' : b.quote ? 'quote' : concept.seq[Math.min(i - 1, concept.seq.length - 1)] ?? 'columns' }));
   // Detailed ready-to-use deep dives take every deck to 7-8 pages, before the finale.
-  for (const x of EXTRA_SLIDES[t.name] ?? []) plan.push({ b: { title: x.title, items: x.items }, kind: x.kind });
+  for (const x of t.extra ?? EXTRA_SLIDES[t.name] ?? []) plan.push({ b: { title: x.title, items: x.items }, kind: x.kind });
   if (hasFinale) plan.push({ b: lastBlock, kind: /ask/i.test(lastBlock.title) ? concept.seq[concept.seq.length - 1] ?? 'bignum' : 'close' });
   const n = plan.length;
   plan.forEach(({ b, kind }, i) => {
-    const ctx: Ctx = { hero: look.hero, ills: look.style, i, n, cat: t.cat, name: t.name, font: concept.font };
+    const ctx: Ctx = { hero: look.hero, ills: look.style, i, n, cat: t.cat, name: t.name, font: concept.font, pro: concept.pro };
     const els = kind === 'cover' ? [...scene(d, ctx), ...cover(d, b, concept, ctx)]
       : kind === 'close' ? closing(d, b, concept, ctx)
       : inner(d, b, kind, ctx);

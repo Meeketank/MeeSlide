@@ -159,3 +159,9 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
 .tprevfoot { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .tprevthemes { display: flex; align-items: center; gap: 8px; }
 .tprevtheme { min-width: 150px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* blank card + gallery pagination (500+ templates) */
+.blankthumb { aspect-ratio: 16/9; display: grid; place-items: center; background: #fff; color: #9aa3b2; border: 2px dashed var(--border); border-radius: 8px; }
+.blankcard:hover .blankthumb { color: var(--acc); border-color: var(--acc); }
+.tcount { margin: 2px 0 0; }
+.tmorewrap { display: grid; place-items: center; padding: 22px 0 6px; }

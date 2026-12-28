@@ -1,13 +1,15 @@
 // 56 flagship template decks. Each is a named design concept (see designs.ts) with its own
 // cover composition and purpose-built slide sequence, plus a look, transition and entrance.
 import type { Deck } from './model';
-import { designDeck, conceptOf } from './designs';
-export { conceptOf };
+import { designDeck, conceptOf as conceptByName, type Concept, type ExtraLike } from './designs';
+import { catalogTemplates } from './catalog';
+/** Concept for a template (catalog templates carry their own) or by flagship name. */
+export const conceptOf = (t: Tpl | string): Concept => typeof t === 'string' ? conceptByName(t) : (t.concept ?? conceptByName(t.name));
 import { ILLUSTRATIONS, ILL_STYLES } from './illustrations';
 import { KITS } from './looks';
 
-export interface Tpl { id: string; cat: string; name: string; blurb: string; theme: string; tx: string; an: string; size?: string; outline: string }
-export const TPL_CATS = ['All', 'Business', 'Startup', 'School', 'Social', 'Events', 'Creative', 'Life', 'Marketing'];
+export interface Tpl { id: string; cat: string; name: string; blurb: string; theme: string; tx: string; an: string; size?: string; outline: string; concept?: Concept; extra?: ExtraLike[]; kw?: string; family?: string; hero?: string; kit?: number; style?: string }
+export const TPL_CATS = ['All', 'Business', 'Startup', 'Marketing', 'Sales', 'Finance', 'Tech & SaaS', 'Education', 'Healthcare', 'Real Estate', 'HR & People', 'Legal', 'Nonprofit', 'Hospitality', 'Creative', 'Events', 'Sports & Fitness', 'Social', 'School', 'Life'];
 
 // [category, name, blurb, theme, transition, title effect, outline with "~" between lines]
 type Row = [string, string, string, string, string, string, string];
@@ -69,7 +71,9 @@ const R: Row[] = [
   ['Marketing', 'Newsletter', 'Share news with style', 'ice', 'fade', 'fade', '# This month~- News and notes~# Big news~- We launched a new tool~- We hired three people~# Tips~- Work in short bursts~- Write it down~# Next~- Free workshop~- Big sale~# Thank you~- See you next month'],
   ['Marketing', 'Event promo', 'Make people show up', 'neon', 'zoom', 'tada', '# Live this Friday~- Do not miss it~# Why come~- Big announcements~- Free gifts~- Meet the team~# When and where~- Friday, 6 pm~- City Hall~# Thank you~- Bring a friend'],
 ];
-export const TEMPLATES: Tpl[] = R.map(([cat, name, blurb, theme, tx, an, o], i) => ({ id: 't' + i, cat, name, blurb, theme, tx, an, outline: o.split('~').join('\n') }));
+export const FLAGSHIP: Tpl[] = R.map(([cat, name, blurb, theme, tx, an, o], i) => ({ id: 't' + i, cat, name, blurb, theme, tx, an, outline: o.split('~').join('\n') }));
+/** 56 flagship decks + the big professional catalog (3 design variants per content pack). */
+export const TEMPLATES: Tpl[] = [...FLAGSHIP, ...catalogTemplates()];
 
 
 /** Curated hero illustration per template: relevant, and unique across the gallery. */
@@ -95,6 +99,7 @@ export interface Look { title: number; kit: number; style: string; hero: string;
 export const LOOKS: Look[] = (() => {
   const usedKit = new Set<string>(), usedHero = new Set<string>();
   return TEMPLATES.map((t, i) => {
+    if (t.hero) return { title: i % 5, kit: t.kit ?? 0, style: t.style ?? 'line', hero: t.hero, flavor: i % 4 };
     let kit = (i * 7) % KITS.length; while (usedKit.has(t.theme + kit)) kit = (kit + 1) % KITS.length; usedKit.add(t.theme + kit);
     const words = new Set((t.name + ' ' + t.blurb + ' ' + t.cat + ' ' + t.outline.slice(0, 160)).toLowerCase().match(/[a-z]{3,}/g) ?? []);
     let best = HEROES[t.name] && !usedHero.has(HEROES[t.name]) ? HEROES[t.name]! : '', bs = -1;

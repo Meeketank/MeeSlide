@@ -32,4 +32,10 @@ export const KITS: Kit[] = [
   { id: 'hearts', build: (w, h) => [sh('heart', w * 0.9, h * 0.84, w * 0.06, w * 0.06, { fill: 'th:a3', op: 0.8, r: 14 }), sh('heart', w * 0.05, h * 0.08, w * 0.04, w * 0.04, { fill: 'th:a1', op: 0.8, r: -14 })] },
   { id: 'moons', build: (w, h) => [sh('moon', w * 0.86, h * 0.06, w * 0.07, w * 0.07, { fill: 'th:a4', op: 0.85 }), sh('sparkle', w * 0.8, h * 0.14, w * 0.02, w * 0.02, { fill: 'th:a2', op: 0.9 })] },
   { id: 'checks', build: (w, h) => [0, 1, 2, 3].map((i) => sh('rect', w * (0.88 + (i % 2) * 0.05), h * (0.78 + Math.floor(i / 2) * 0.08), w * 0.05, h * 0.08, { fill: i === 0 || i === 3 ? 'th:a1' : 'th:a2', op: 0.45 })) },
+  { id: 'hairline', build: (w, h) => [sh('rect', w * 0.06, h * 0.055, w * 0.88, 2, { fill: 'th:a1', op: 0.8 }), sh('rect', w * 0.06, h * 0.94, w * 0.88, 1.5, { fill: 'th:text', op: 0.3 })] },
+  { id: 'margin', build: (w, h) => [sh('rect', w * 0.045, h * 0.08, 3, h * 0.84, { fill: 'th:a1', op: 0.85 }), sh('ellipse', w * 0.045 - 5, h * 0.08 - 5, 13, 13, { fill: 'th:a2', op: 0.9 })] },
+  { id: 'band', build: (w, h) => [sh('rect', 0, 0, w, h * 0.035, { fill: { g: ['th:a1', 'th:a2'], a: 90 }, op: 1 }), sh('rect', 0, h * 0.985, w, h * 0.015, { fill: 'th:a1', op: 0.6 })] },
+  { id: 'gridlines', build: (w, h) => [0.25, 0.5, 0.75].map((k) => sh('rect', w * k, h * 0.06, 1.5, h * 0.88, { fill: 'th:text', op: 0.12 })) },
+  { id: 'none', build: () => [] },
 ];
+

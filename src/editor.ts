@@ -6,6 +6,7 @@ import { Inspector } from './inspector';
 import { connectSelection, setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, applyLayout, readImage, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, setProps, toggleRun } from './actions';
 import { slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
+import { THEMES } from './themes';
 import { newSlide, newDeck, uid, type El, type Slide } from './model';
 import { thumb } from './render';
 import { startShow, type ShowOpts } from './show';
@@ -199,13 +200,16 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
 
   // ---- dialogs ----------------------------------------------------------------------------------
   function newDeckDialog() {
-    const grid = h('div.stgrid', ...TEMPLATES.slice(0, 24).map((t) => h('button.stc', { onclick: () => { close(); openDeck(deckFromTemplate(t)); baseline(); } }, h('b', t.name), h('small', t.cat + ' · ' + t.blurb))), h('button.stc', { onclick: () => { close(); const d = newDeck('Untitled deck', 'aurora'); d.slides.push(slideFromLayout('title', d)); openDeck(d); } }, h('b', 'Blank'), h('small', 'Start from a title slide')));
-    const close = modal('New presentation', h('div', h('p.hint', 'Pick a start. Everything is editable, and the outline is just to save you typing.'), grid, h('button.btn.full', { onclick: () => { close(); outlineDialog(true); } }, ic('wand', 16), ' Make a deck from my own outline')), { wide: true });
+    const blankWith = (theme: string) => { close(); const d = newDeck('Untitled presentation', theme); d.slides.push(slideFromLayout('blank', d)); openDeck(d); baseline(); };
+    const themeSel = h('select', h('option', { value: 'ink' }, 'Clean White (blank)'), ...THEMES.filter((t) => t.id !== 'ink').map((t) => h('option', { value: t.id }, t.name)));
+    const grid = h('div.stgrid', h('button.stc', { onclick: () => blankWith('ink') }, h('b', 'Blank presentation'), h('small', 'Empty white slide, no theme forced')),
+      ...TEMPLATES.slice(0, 23).map((t) => h('button.stc', { onclick: () => { close(); openDeck(deckFromTemplate(t)); baseline(); } }, h('b', t.name), h('small', t.cat + ' · ' + t.blurb))));
+    const close = modal('New presentation', h('div', h('p.hint', 'Start blank, pick a theme only, or choose a template. Everything is editable.'), h('div.row2', h('span', 'Blank with theme'), themeSel, h('button.btn', { onclick: () => blankWith(themeSel.value) }, 'Start blank')), grid, h('button.btn.full', { onclick: () => { close(); outlineDialog(true); } }, ic('wand', 16), ' Make a deck from my own outline')), { wide: true });
   }
   function outlineDialog(newDeckMode = false) {
     const ta = h('textarea.outline', { rows: 12, placeholder: '# Title of my talk\n- one-line subtitle\n# First idea\n- A point\n- Another point\n# A quote\n> Something someone said\n# 40% 3.4x 120k\n# Thank you' }); ta.value = '# My talk\n- A short subtitle\n# The big idea\n- First point\n- Second point\n# Thank you\n- Questions?';
     const themeSel = h('select', ...['aurora', 'bubblegum', 'y2k', 'vapor', 'lofi', 'neon', 'matcha', 'mango', 'midnight', 'paper', 'cotton', 'ocean', 'ink'].map((t) => h('option', { value: t }, t)));
-    themeSel.value = S.deck && !newDeckMode ? S.deck.theme : 'aurora';
+    themeSel.value = S.deck && !newDeckMode ? S.deck.theme : 'ink';
     const go = h('button.btn.pri', { onclick: () => { const d = deckFromOutline(ta.value, themeSel.value, 'wide'); close(); if (newDeckMode || !S.deck) { openDeck(d); } else { d.slides.forEach((s) => S.deck.slides.push(s)); S.cur = S.deck.slides.length - d.slides.length; commit(); toast(`${d.slides.length} slides added.`); } } }, newDeckMode ? 'Make the deck' : 'Add these slides');
     const close = modal('Make slides from an outline', h('div', h('p.hint', 'A line starting with # begins a slide. Lines under it become points. Start a line with > for a quote. Three numbers make a big-numbers slide. Illustrations are picked to match your words.'), ta, h('div.row2', h('span', 'Look'), themeSel), h('div.dfoot', go)));
   }
