@@ -11,9 +11,8 @@ import { ILL_STYLES, ILLUSTRATIONS } from './illustrations';
 import { SHAPE_LIST } from './shapes';
 import { icon, fxIcon, trIcon } from './icons';
 import { layoutGallery } from './layoutpick';
-import { defaultChart } from './charts';
+import { chartEditor, chartGallery } from './chartui';
 import type { Canvas } from './canvas';
-import type { ChartKind } from './model';
 
 export const FONTS: { v: string; label: string }[] = [
   { v: 'body', label: 'Theme body' }, { v: 'head', label: 'Theme heading' },
@@ -192,21 +191,7 @@ export class Inspector {
       h('label.chk', h('input', { type: 'checkbox', checked: t.hdr, onchange: (ev: Event) => { t.hdr = (ev.target as HTMLInputElement).checked; upd(); } }), 'Header row'), h('label.chk', h('input', { type: 'checkbox', checked: t.band, onchange: (ev: Event) => { t.band = (ev.target as HTMLInputElement).checked; upd(); } }), 'Striped rows'));
   }
   private chartSec(e: El) {
-    const c = e.chart!; const upd = () => commit('chart');
-    const kinds: [ChartKind, string][] = [['bar', 'Columns'], ['hbar', 'Bars'], ['line', 'Line'], ['area', 'Area'], ['pie', 'Pie'], ['donut', 'Donut'], ['stacked', 'Stacked'], ['radar', 'Radar'], ['scatter', 'Dots']];
-    const csv = h('textarea.csv', { rows: 7, spellcheck: false, 'aria-label': 'Chart data' }); csv.value = [['', ...c.series.map((s) => s.name)].join(','), ...c.labels.map((l, i) => [l, ...c.series.map((s) => s.vals[i] ?? 0)].join(','))].join('\n');
-    const apply = h('button.btn.sm.pri', { onclick: () => {
-      const rows = csv.value.trim().split('\n').map((r) => r.split(',').map((x) => x.trim())); if (rows.length < 2) { toast('Add a header row and at least one data row.', 'err'); return; }
-      const head = rows[0]!, data = rows.slice(1);
-      c.labels = data.map((r) => r[0] ?? ''); c.series = head.slice(1).map((n, si) => ({ name: n || `Series ${si + 1}`, vals: data.map((r) => parseFloat(r[si + 1] ?? '0') || 0) }));
-      if (!c.series.length) c.series = [{ name: 'Values', vals: data.map(() => 0) }]; upd();
-    } }, 'Update chart');
-    return sec('Chart', h('div.chips', ...kinds.map(([k, n]) => h('button.chip' + (c.kind === k ? '.on' : ''), { onclick: () => { c.kind = k; upd(); } }, n))),
-      h('div.sec', 'Data (first row = names, first column = labels)'), csv, apply,
-      h('input.wide', { value: c.title ?? '', placeholder: 'Chart title', onchange: (ev: Event) => { c.title = (ev.target as HTMLInputElement).value || undefined; upd(); } }),
-      h('div.btns', ...[0, 1, 2, 3, 4].map((i) => colorBtn('Series ' + (i + 1), c.colors[i], (x) => { c.colors[i] = x; upd(); }))),
-      h('label.chk', h('input', { type: 'checkbox', checked: c.legend, onchange: (ev: Event) => { c.legend = (ev.target as HTMLInputElement).checked; upd(); } }), 'Legend'), h('label.chk', h('input', { type: 'checkbox', checked: c.values, onchange: (ev: Event) => { c.values = (ev.target as HTMLInputElement).checked; upd(); } }), 'Show values'),
-      h('button.btn.sm', { onclick: () => { e.chart = defaultChart(c.kind); upd(); } }, 'Reset sample data'));
+    return sec('Chart', h('button.btn.pri.full', { onclick: () => chartEditor(e) }, 'Edit numbers and design'), h('button.btn.full', { onclick: () => chartGallery(e) }, 'Other designs…'));
   }
   // ---------------------------------------------------------------- animate
   private animate() {

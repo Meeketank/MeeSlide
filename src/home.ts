@@ -88,28 +88,37 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
   const preview = (t: Tpl) => {
     const d = deckOf(t);
     let themeId = t.theme;
-    const strip = h('div.tprevstrip');
-    const themeName = h('span.tprevtheme', '');
+    const strip = h('div.tprevstrip', { tabIndex: 0, 'aria-label': 'Slides. Swipe or use the arrow keys.' });
+    const themeName = h('span.tprevtheme', ''), count = h('span.tprevcount', ''), dots = h('div.tprevdots');
+    let at = 0, figs: HTMLElement[] = [];
+    const wide = () => Math.min(400, strip.clientWidth || 320); // at 400 and under, thumb() leaves out the shadows, which phones pay for in memory
+    /** Slides are drawn when you get near them, so a preview opens at once. */
+    const near = () => { [at, at + 1, at - 1].forEach((k) => { const f = figs[k]; if (f && f.dataset.th !== themeId) { f.dataset.th = themeId; f.replaceChildren(thumb(d.slides[k]!, d, wide())); } }); };
+    const mark = () => { count.textContent = `${at + 1} of ${d.slides.length}`; [...dots.children].forEach((x, k) => x.classList.toggle('on', k === at)); prevB.disabled = at === 0; nextB.disabled = at === d.slides.length - 1; near(); };
+    const go = (k: number) => { k = Math.max(0, Math.min(d.slides.length - 1, k)); strip.scrollTo({ left: figs[k]!.offsetLeft - strip.offsetLeft, behavior: 'smooth' }); };
+    const prevB = h('button.tprevnav.l', { type: 'button', 'aria-label': 'Previous slide', onclick: () => go(at - 1) }, icon('chev', 20)), nextB = h('button.tprevnav.r', { type: 'button', 'aria-label': 'Next slide', onclick: () => go(at + 1) }, icon('chev', 20));
+    strip.addEventListener('scroll', () => { const k = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth)); if (k !== at && figs[k]) { at = k; mark(); } }, { passive: true });
     const drawStrip = () => {
       d.theme = themeId; d.customTheme = null;
-      themeName.textContent = 'Theme: ' + (THEMES.find((x) => x.id === themeId)?.name ?? themeId);
-      const figs = d.slides.map((_, k) => h('figure.tprevfig', h('div.tph'), h('figcaption', String(k + 1)))), theme = themeId;
-      strip.replaceChildren(...figs);
-      d.slides.forEach((sl, k) => queueRender(() => { if (figs[k]!.isConnected && theme === themeId) figs[k]!.firstElementChild!.replaceWith(thumb(sl, d, 300)); }));
+      themeName.textContent = THEMES.find((x) => x.id === themeId)?.name ?? themeId;
+      if (!figs.length) { figs = d.slides.map((_, k) => h('figure.tprevfig', { 'aria-label': `Slide ${k + 1}` })); strip.replaceChildren(...figs); dots.append(...figs.map((_, k) => h('button', { type: 'button', 'aria-label': `Slide ${k + 1}`, onclick: () => go(k) }))); }
+      mark();
     };
     const cycleTheme = (dir: number) => {
-      const at = Math.max(0, THEMES.findIndex((x) => x.id === themeId));
-      themeId = THEMES[(at + dir + THEMES.length) % THEMES.length]!.id;
+      const now = Math.max(0, THEMES.findIndex((x) => x.id === themeId));
+      themeId = THEMES[(now + dir + THEMES.length) % THEMES.length]!.id;
       drawStrip();
     };
-    drawStrip();
-    const box = h('div.tprevbox', h('div.tprevhead', h('div', h('b', t.name), h('small', t.cat + ' · ' + conceptOf(t).label + ' · ' + d.slides.length + ' slides')), h('button.ib', { 'aria-label': 'Close preview', onclick: () => wrap.remove() }, ic('x', 18))),
-      strip, h('div.tprevfoot', h('p.hint', t.blurb + '. Every slide is designed and editable. Try themes here; the whole deck, illustrations and shapes recolour together.'),
-        h('div.tprevthemes', h('button.btn', { 'aria-label': 'Previous theme', onclick: () => cycleTheme(-1) }, '‹'), themeName,
+    const box = h('div.tprevbox', h('div.tprevhead', h('div', h('b', t.name), h('small', t.cat + ' · ' + conceptOf(t).label + ' · ' + d.slides.length + ' slides')), h('button.ib', { 'aria-label': 'Close preview', onclick: () => shut() }, ic('x', 18))),
+      h('div.tprevview', strip, prevB, nextB), h('div.tprevpos', dots, count), h('div.tprevfoot',
+        h('div.tprevthemes', h('span', 'Theme'), h('button.btn', { 'aria-label': 'Previous theme', onclick: () => cycleTheme(-1) }, '‹'), themeName,
           h('button.btn', { 'aria-label': 'Next theme', onclick: () => cycleTheme(1) }, '›')),
-        h('button.btn.pri.big', { onclick: () => { const fresh = deckFromTemplate(t); fresh.theme = themeId; fresh.customTheme = null; wrap.remove(); open(fresh); } }, 'Use this template')));
-    const wrap = h('div.tprevwrap', { role: 'dialog', 'aria-label': t.name + ' preview', onclick: (e: Event) => { if (e.target === wrap) wrap.remove(); } }, box);
-    document.body.append(wrap);
+        h('button.btn.pri.big', { onclick: () => { const fresh = deckFromTemplate(t); fresh.theme = themeId; fresh.customTheme = null; shut(); open(fresh); } }, 'Use this template')));
+    const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') shut(); else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); go(at + (e.key === 'ArrowRight' ? 1 : -1)); } };
+    const shut = () => { document.removeEventListener('keydown', keys); wrap.remove(); };
+    const wrap = h('div.tprevwrap', { role: 'dialog', 'aria-modal': 'true', 'aria-label': t.name + ' preview', onclick: (e: Event) => { if (e.target === wrap) shut(); } }, box);
+    document.addEventListener('keydown', keys);
+    document.body.append(wrap); drawStrip();
   };
 
   // Thumbnail observer: render near viewport, unload far away (crash guard).

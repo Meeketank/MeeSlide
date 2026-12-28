@@ -156,9 +156,9 @@ export class AnimRunner {
 
 /** Plays every animation of a slide once, at the same time as it would in a show (for the editor's Preview button). */
 export async function previewSlide(root: HTMLElement, slide: Slide) {
-  const r = new AnimRunner(root, slide); r.prime();
+  const r = new AnimRunner(root, slide); r.prime(); root.classList.add('chlive');
   while (!r.done) { await r.next(); await new Promise((x) => setTimeout(x, 350)); }
-  setTimeout(() => { root.querySelectorAll('.pre').forEach((n) => n.classList.remove('pre')); r.cancel(); root.querySelectorAll<HTMLElement>('.in').forEach((n) => { n.style.visibility = ''; }); root.querySelectorAll<HTMLElement>('.tx[data-orig]').forEach(unsplit); }, 1200);
+  setTimeout(() => { root.classList.remove('chlive'); root.querySelectorAll('.pre').forEach((n) => n.classList.remove('pre')); r.cancel(); root.querySelectorAll<HTMLElement>('.in').forEach((n) => { n.style.visibility = ''; }); root.querySelectorAll<HTMLElement>('.tx[data-orig]').forEach(unsplit); }, 1200);
 }
 
 // ---- transitions ---------------------------------------------------------------

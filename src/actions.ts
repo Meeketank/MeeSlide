@@ -2,7 +2,6 @@
 import type { Case, El, Para, Run, Theme } from './model';
 import { MEDIA, caseText, addMedia, clone, newEl, para, paras, uid } from './model';
 import { S, commit, select, fixConnectors } from './store';
-import { defaultChart } from './charts';
 import { LAYOUTS, heading, mergeLayout } from './layouts';
 import { FLAT, LINEAR } from './shapes';
 import { themeOf } from './themes';
@@ -22,7 +21,6 @@ export const addShape = (shape: El['shape'], o: Partial<El> = {}) => {
 };
 export const addIllustration = (id: string, loop: string) => addElement(newEl('ill', { ill: id, w: 260, h: 260, c1: 'th:a1', c2: 'th:a2', c3: 'th:a3', loop }));
 export const addEmoji = (ch: string) => addElement(newEl('text', { w: 180, h: 180, paras: [para(ch, { al: 'c' })], size: 130, va: 'm', font: 'body', name: 'Sticker' }));
-export const addChart = (kind = 'bar') => addElement(newEl('chart', { w: 720, h: 420, chart: defaultChart(kind as never), font: 'body', color: 'th:text', name: 'Chart' }));
 export const addTable = (rows = 4, cols = 3) => addElement(newEl('table', { w: 760, h: 60 * rows, font: 'body', color: 'th:text', name: 'Table', table: { rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (r === 0 ? `Heading ${c + 1}` : ''))), hdr: true, band: true, hc: 'th:a1', hf: '#ffffff', bc: 'th:card', bf: 'th:text', line: 'th:mute', size: 24 } }));
 export const addEmbed = (url: string) => addElement(newEl('embed', { w: 640, h: 360, url, name: 'Web page' }));
 

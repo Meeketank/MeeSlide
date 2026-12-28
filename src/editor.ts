@@ -22,6 +22,7 @@ import { accountButton } from './account/ui';
 import { alignItems, arrangeItems, createRibbon, handoutItems, paste as pasteAny, sectionDialog } from './ribbon';
 import { layoutGallery } from './layoutpick';
 import { cloudState, onCloud } from './sync';
+import { chartEditor, chartGallery } from './chartui';
 import { busy, download, saveDeckFile, saveDialog, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
 
@@ -114,7 +115,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   host.append(root);
   watchVersions();
   cv = new Canvas(stageHost); insp = new Inspector(inspHost, cv);
-  cv.onTable = (e) => tableDialog(e);
+  cv.onTable = (e) => tableDialog(e); cv.onChart = (e) => chartEditor(e);
   cv.onLink = () => undefined;
   // right-click on the slide
   const openPane = (t: Parameters<Inspector['go']>[0]) => { insp.go(t); root.classList.remove('no-pane'); root.classList.add('show-insp'); ribbon.sync(); };
@@ -134,7 +135,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     const el = S.els()[0], one = S.sel.length === 1, sub = (items: Item[]) => () => { popAt(x, y, menuBox(items)); };
     const own: Item[] = !el || !one ? [] : [
       ...((el.k === 'text' || el.k === 'shape') && !el.lock ? [{ icon: 'textbox', label: 'Edit text', sub: 'Enter', f: () => cv.startEdit(el.id) }] : []),
-      ...(el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []), ...(el.k === 'chart' ? [{ icon: 'chart', label: 'Edit the chart…', f: () => openPane('design') }] : []),
+      ...(el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []), ...(el.k === 'chart' ? [{ icon: 'chart', label: 'Edit the chart…', f: () => chartEditor(el) }, { icon: 'chart', label: 'Other chart designs…', f: () => chartGallery(el) }] : []),
       ...(el.k === 'image' ? [{ icon: 'picture', label: 'Change picture…', f: swapPicture }] : []),
       ...(el.k !== 'media' && el.k !== 'embed' ? [{ icon: 'picture', label: 'Save as picture', f: () => void savePicture(el) }] : []),
     ];
@@ -170,10 +171,11 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     if (root.hidden || !(e.ctrlKey || e.metaKey)) return; e.preventDefault();
     const d = e.deltaY * (e.deltaMode ? 33 : 1); zoomBy(Math.exp(-Math.max(-12, Math.min(12, d)) / 100), e.clientX, e.clientY);
   }, { passive: false });
-  // Safari sends its own events for a touchpad pinch. On an iPhone the canvas follows the fingers itself.
+  // Safari sends its own events for a pinch. On an iPhone the canvas follows the fingers itself, and a pinch outside the slide area zooms the page.
   let gs = 1; type Gesture = UIEvent & { scale: number; clientX: number; clientY: number };
-  document.addEventListener('gesturestart', (e) => { if (root.hidden) return; e.preventDefault(); gs = 1; });
-  document.addEventListener('gesturechange', (e) => { if (root.hidden) return; e.preventDefault(); const g = e as Gesture; if (navigator.maxTouchPoints < 1) zoomBy(g.scale / gs, g.clientX, g.clientY); gs = g.scale; });
+  const mine = (e: Event) => !root.hidden && (navigator.maxTouchPoints < 1 || cv.wrap.contains(e.target as Node));
+  document.addEventListener('gesturestart', (e) => { if (!mine(e)) return; e.preventDefault(); gs = 1; });
+  document.addEventListener('gesturechange', (e) => { if (!mine(e)) return; e.preventDefault(); const g = e as Gesture; if (navigator.maxTouchPoints < 1) zoomBy(g.scale / gs, g.clientX, g.clientY); gs = g.scale; });
 
   const showZoom = () => { const z = Math.round(cv.scale * 100); zoomTxt.textContent = z + '%'; zoomIn.value = String(z); };
   const refreshUi = () => {

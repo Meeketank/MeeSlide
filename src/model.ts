@@ -14,8 +14,10 @@ export type ShapeKind =
   | 'elbow' | 'elbowarrow' | 'curve' | 'arc' | 'arrowboth' | 'bracel' | 'bracer'
   | 'arch' | 'wave' | 'gear' | 'tag' | 'play' | 'pause' | 'quote' | 'sunburst';
 
-export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'stacked' | 'radar' | 'scatter';
-export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string };
+export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'stacked' | 'radar' | 'scatter' | 'hstacked' | 'combo' | 'lollipop' | 'waterfall' | 'rose' | 'progress' | 'ring' | 'gauge' | 'pictogram' | 'funnel' | 'treemap' | 'heat';
+export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string;
+  /** How it is coloured, curved lines, rounded ends, a colour for each bar, lines behind (on unless false), text around the numbers, and no motion in the show. */
+  look?: 'solid' | 'gradient' | 'soft'; smooth?: boolean; round?: boolean; vary?: boolean; grid?: boolean; pre?: string; suf?: string; still?: boolean };
 export type Table = { rows: string[][]; hdr: boolean; band: boolean; hc: string; hf: string; bc: string; bf: string; line: string; size: number; font?: string; widths?: number[] };
 
 export type Kind = 'text' | 'shape' | 'image' | 'ill' | 'table' | 'chart' | 'embed' | 'media';

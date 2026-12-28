@@ -11,6 +11,12 @@ import { hexToRgb, rgbToHex } from './themes';
 const HANDLES: [string, number, number][] = [['nw', -1, -1], ['n', 0, -1], ['ne', 1, -1], ['e', 1, 0], ['se', 1, 1], ['s', 0, 1], ['sw', -1, 1], ['w', -1, 0]];
 const rad = (d: number) => (d * Math.PI) / 180;
 
+/** Puts the page back to its normal size. Safari does that when the page says, for a moment, that it may not be larger. */
+function unzoomPage() {
+  const v = document.querySelector<HTMLMetaElement>('meta[name=viewport]'); if (!v || (visualViewport?.scale ?? 1) < 1.02) return;
+  const was = v.content; v.content = was + ', maximum-scale=1'; setTimeout(() => { v.content = was; }, 300);
+}
+
 export class Canvas {
   wrap = document.createElement('div');
   box = document.createElement('div');
@@ -23,6 +29,7 @@ export class Canvas {
   onZoom?: () => void;
   onEditState?: (editing: boolean) => void;
   private drag: null | { kind: 'move' | 'resize' | 'rotate' | 'marquee'; sx: number; sy: number; start: { id: string; x: number; y: number; w: number; h: number; r: number }[]; h?: [number, number]; moved: boolean; shift?: boolean; mq?: { x: number; y: number } } = null;
+  private pan: { id: number; x: number; y: number; l: number; t: number } | null = null; // one finger moving a slide that is bigger than its area
   private guides: { v?: number; h?: number }[] = [];
 
   constructor(host: HTMLElement) {
@@ -30,10 +37,10 @@ export class Canvas {
     this.box.append(this.stage, this.ov); this.wrap.append(this.box); host.append(this.wrap);
     new ResizeObserver(() => this.fit()).observe(this.wrap);
     this.wrap.addEventListener('pointerdown', (e) => this.down(e));
-    addEventListener('pointermove', (e) => this.move(e)); addEventListener('pointerup', (e) => this.up(e));
+    addEventListener('pointermove', (e) => this.move(e)); addEventListener('pointerup', (e) => { this.pan = null; this.up(e); });
     this.wrap.addEventListener('dblclick', (e) => this.dbl(e));
     this.pinch();
-    addEventListener('pointercancel', () => this.cancelDrag());
+    addEventListener('pointercancel', () => { this.pan = null; this.cancelDrag(); });
     this.wrap.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     this.wrap.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])].filter((x) => /^(image|audio|video)\//.test(x.type)); if (f.length) { e.preventDefault(); const p = this.pt(e); void (async () => { for (const x of f) { try { await (x.type.startsWith('image/') ? addImageFile(x, p) : addMediaFile(x, p)); } catch (er) { toast((er as Error).message, 'err'); } } })(); } });
     on('slide', () => { this.stopEdit(); this.render(); }); on('deck', () => this.render());
@@ -47,12 +54,12 @@ export class Canvas {
     this.setZoom(z); const r = this.stage.getBoundingClientRect();
     this.wrap.scrollLeft += r.left + p.x * this.scale - x; this.wrap.scrollTop += r.top + p.y * this.scale - y;
   }
-  /** Two fingers on a touch screen: the slide follows them, zooming and moving. */
+  /** Fingers on the slide area move and zoom the slide, never the page: the browser's own gestures are off here (style.css), so this does both. */
   private pinch() {
     let p: { x: number; y: number } | null = null, d0 = 1, z0 = 1;
     const mid = (t: TouchList) => ({ x: (t[0]!.clientX + t[1]!.clientX) / 2, y: (t[0]!.clientY + t[1]!.clientY) / 2, d: Math.max(1, Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY)) });
-    this.wrap.addEventListener('touchstart', (e) => { if (e.touches.length !== 2) { p = null; return; } e.preventDefault(); this.cancelDrag(); const m = mid(e.touches); p = this.pt({ clientX: m.x, clientY: m.y }); d0 = m.d; z0 = this.scale; }, { passive: false });
-    this.wrap.addEventListener('touchmove', (e) => { if (!p || e.touches.length !== 2) return; e.preventDefault(); const m = mid(e.touches); this.zoomAt((z0 * m.d) / d0, m.x, m.y, p); }, { passive: false });
+    this.wrap.addEventListener('touchstart', (e) => { if (e.touches.length !== 2) { p = null; return; } if (e.cancelable) e.preventDefault(); this.pan = null; this.cancelDrag(); unzoomPage(); const m = mid(e.touches); p = this.pt({ clientX: m.x, clientY: m.y }); d0 = m.d; z0 = this.scale; }, { passive: false });
+    this.wrap.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); if (!p || e.touches.length !== 2) return; const m = mid(e.touches); this.zoomAt((z0 * m.d) / d0, m.x, m.y, p); }, { passive: false });
     this.wrap.addEventListener('touchend', () => { p = null; });
   }
   /** Drops a drag that turned into something else (a pinch, a scroll) and puts everything back. */
@@ -88,12 +95,13 @@ export class Canvas {
     const els = S.els();
     this.slideEl?.querySelectorAll('.el.held').forEach((n) => n.classList.remove('held')); for (const e of els) if (!e.lock) this.nodeOf(e.id)?.classList.add('held'); // a finger drags what is selected and scrolls over the rest
     for (const e of els) {
-      const b = document.createElement('div'); b.className = 'selbox' + (e.lock ? ' locked' : '');
+      const b = document.createElement('div'); b.className = 'selbox' + (e.lock ? ' locked' : '') + (Math.min(e.w, e.h) * this.scale < 90 ? ' tiny' : '');
       b.style.cssText = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;transform:rotate(${e.r}deg)`;
       this.ov.append(b);
       if (els.length === 1 && !e.lock && !this.editing) {
         for (const [n, hx, hy] of HANDLES) { const h = document.createElement('i'); h.className = 'hd hd-' + n; h.dataset.h = `${hx},${hy}`; h.style.left = (hx + 1) * 50 + '%'; h.style.top = (hy + 1) * 50 + '%'; b.append(h); }
         const ro = document.createElement('i'); ro.className = 'hd rot'; ro.dataset.h = 'rot'; b.append(ro);
+        if (e.k === 'chart') { const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'edb'; ed.textContent = 'Edit chart'; ed.onclick = () => this.onChart?.(e); b.append(ed); continue; }
         const lab = document.createElement('span'); lab.className = 'dim'; lab.textContent = `${Math.round(e.w)} × ${Math.round(e.h)}`; b.append(lab);
       }
     }
@@ -108,7 +116,8 @@ export class Canvas {
   // ---- pointer ---------------------------------------------------------------------------------
   private down(ev: PointerEvent) {
     if (ev.button === 2) return;
-    const t = ev.target as HTMLElement;
+    const t = ev.target as HTMLElement; if (t.closest('.edb')) return;
+    const finger = ev.pointerType === 'touch', slide = () => { this.pan = ev.isPrimary ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, l: this.wrap.scrollLeft, t: this.wrap.scrollTop } : null; };
     if (this.editing && t.closest('.el') === this.editing.node.closest('.el')) return; // typing: let the browser place the caret
     if (this.editing) this.stopEdit();
     const p = this.pt(ev);
@@ -120,16 +129,19 @@ export class Canvas {
     }
     const node = t.closest<HTMLElement>('.sl-els > .el');
     if (node) {
-      const id = node.dataset.id!; const e = this.el(id)!;
+      const id = node.dataset.id!; const e = this.el(id)!, had = S.sel.includes(id);
       if (!S.sel.includes(id)) select(ev.shiftKey || ev.metaKey || ev.ctrlKey ? [...S.sel, id] : [id]);
       else if (ev.shiftKey) { select(S.sel.filter((x) => x !== id)); return; }
+      if (finger && (!had || e.lock)) { slide(); return; } // a finger drags what is already selected and moves the view over the rest
       if (e.lock) return;
       this.drag = { kind: 'move', sx: p.x, sy: p.y, start: S.els().filter((x) => !x.lock).map((x) => ({ id: x.id, x: x.x, y: x.y, w: x.w, h: x.h, r: x.r })), moved: false };
       ev.preventDefault(); return;
     }
+    if (finger) { if (t.closest('.cv-box')) select([]); slide(); return; }
     if (t.closest('.cv-box')) { if (!ev.shiftKey) select([]); this.drag = { kind: 'marquee', sx: p.x, sy: p.y, start: [], moved: false, mq: { x: p.x, y: p.y } }; }
   }
   private move(ev: PointerEvent) {
+    const m = this.pan; if (m && ev.pointerId === m.id) { this.wrap.scrollLeft = m.l + m.x - ev.clientX; this.wrap.scrollTop = m.t + m.y - ev.clientY; return; }
     const d = this.drag; if (!d) return;
     const p = this.pt(ev), dx = p.x - d.sx, dy = p.y - d.sy;
     if (!d.moved && Math.hypot(dx, dy) * this.scale < 3) return;
@@ -202,10 +214,12 @@ export class Canvas {
     const e = this.el(node.dataset.id!); if (!e) return;
     if (e.k === 'text' || e.k === 'shape') this.startEdit(e.id, false);
     else if (e.k === 'table') this.editTable(e);
+    else if (e.k === 'chart') this.onChart?.(e);
     else if (e.k === 'embed' || e.url) this.onLink?.(e);
   }
   onLink?: (e: El) => void;
   onTable?: (e: El) => void;
+  onChart?: (e: El) => void;
   private editTable(e: El) { this.onTable?.(e); }
   startEdit(id: string, selectAll = true) {
     const e = this.el(id); if (!e || e.lock || (e.k !== 'text' && e.k !== 'shape')) return;

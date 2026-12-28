@@ -9,6 +9,7 @@ import { col, themeOf } from '../themes';
 import { elementPng, PAD } from './raster';
 import { timingXml } from './pptx-anim';
 import { chartWorkbook, chartXml } from './pptx-chart';
+import { NATIVE } from '../charts';
 
 const X = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const EMU = (px: number) => Math.round(px * 9525);
@@ -118,6 +119,7 @@ async function elXml(e: El, deck: Deck, t: Theme, ctx: Ctx): Promise<string> {
     const rows = tb.rows.map((row, ri) => { const head = tb.hdr && ri === 0; return `<a:tr h="${EMU(rh)}">${row.map((cell) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US" sz="${Math.round(tb.size * 75)}"${head ? ' b="1"' : ''} dirty="0">${solid(head ? tb.hf : tb.bf, t)}<a:latin typeface="${X(fontName(tb.font ?? e.font, t))}"/></a:rPr><a:t>${X(cell)}</a:t></a:r></a:p></a:txBody><a:tcPr anchor="ctr">${ln('lnL')}${ln('lnR')}${ln('lnT')}${ln('lnB')}${head ? solid(tb.hc, t) : tb.band && ri % 2 === 0 ? solid(tb.bc, t) : '<a:noFill/>'}</a:tcPr></a:tc>`).join('')}</a:tr>`; }).join('');
     return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${name}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${tb.hdr ? 1 : 0}" bandRow="${tb.band ? 1 : 0}"/><a:tblGrid>${ws.map((w) => `<a:gridCol w="${EMU(e.w * w)}"/>`).join('')}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
   }
+  if (e.k === 'chart' && e.chart && !NATIVE.has(e.chart.kind)) return pictureOf(e, deck, ctx);
   if (e.k === 'chart' && e.chart?.labels.length && e.chart.series.length) {
     const rid = await ctx.chart(e);
     return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${name}" descr="${X(e.alt ?? '')}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;

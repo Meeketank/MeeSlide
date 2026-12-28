@@ -134,3 +134,18 @@
 .tx .p[data-bul="num"] { counter-increment: bn; }
 .tx .p[data-bul="num"]::before { content: counter(bn) '.'; }
 .tx .p:not([data-bul]) { counter-reset: bn; }
+/* charts build themselves up in a slide show (and in the chart gallery) */
+.ch { display: block; overflow: visible; }
+.show .ch:not(.cx-off), .chlive .ch:not(.cx-off) { --e: cubic-bezier(.22,.9,.3,1); }
+:is(.show, .chlive) .ch:not(.cx-off) :is(.cx-y, .cx-yd, .cx-x, .cx-xr, .cx-p, .cx-f, .cx-l) { animation: cxF .4s ease-out calc(.25s + var(--d, 0s)) backwards; transform-box: fill-box; transform-origin: 50% 50%; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-y { animation: cxY .75s var(--e) calc(.25s + var(--d, 0s)) backwards; transform-origin: 50% 100%; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-yd { animation: cxY .75s var(--e) calc(.25s + var(--d, 0s)) backwards; transform-origin: 50% 0; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-x { animation: cxX .75s var(--e) calc(.25s + var(--d, 0s)) backwards; transform-origin: 0 50%; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-xr { animation: cxX .75s var(--e) calc(.25s + var(--d, 0s)) backwards; transform-origin: 100% 50%; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-p { animation: cxP .5s cubic-bezier(.3,1.5,.5,1) calc(.25s + var(--d, 0s)) backwards; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-l { animation: cxL 1.1s ease-in-out calc(.25s + var(--d, 0s)) backwards; }
+:is(.show, .chlive) .ch:not(.cx-off) .cx-t { animation: cxT .9s var(--e) .25s backwards; }
+.pre .ch * { animation: none !important; }
+@keyframes cxF { from { opacity: 0; } } @keyframes cxY { from { transform: scaleY(0); } } @keyframes cxX { from { transform: scaleX(0); } } @keyframes cxP { from { opacity: 0; transform: scale(0); } }
+@keyframes cxL { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } } @keyframes cxT { from { opacity: 0; transform: rotate(-120deg) scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .ch * { animation: none !important; } }

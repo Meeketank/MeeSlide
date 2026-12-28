@@ -55,11 +55,11 @@ const num = (s: string) => { const m = /([\d.]+)/.exec(s.replace(/,/g, '')); ret
 const seed = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
 const chartEl = (_d: Deck, kind: 'bar' | 'line' | 'area' | 'donut' | 'hbar', labels: string[], vals: number[], x: number, y: number, w: number, h: number, title?: string): El =>
   newEl('chart', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), font: 'body', color: 'th:text', name: 'Chart',
-    chart: { kind, labels, series: [{ name: title ?? 'Value', vals }], colors: ['th:a1', 'th:a2', 'th:a3', 'th:a4', 'th:a5'], legend: kind === 'donut', values: true, title } });
+    chart: { kind, labels, series: [{ name: title ?? 'Value', vals }], colors: ['th:a1', 'th:a2', 'th:a3', 'th:a4', 'th:a5'], legend: kind === 'donut', values: true, title, look: 'gradient', round: true, smooth: true, vary: kind === 'bar' || kind === 'hbar', grid: kind !== 'hbar' } });
 const valsFrom = (items: string[], n = 6): number[] => {
   const got = items.map(num).filter((v) => v > 0);
   const base = got.length ? got : [42, 58, 51, 74, 69, 92];
-  return Array.from({ length: n }, (_, i) => base[i % base.length]! * (1 + ((i * 37) % 5) * 0.08));
+  return Array.from({ length: n }, (_, i) => { const v = base[i % base.length]! * (i < got.length ? 1 : 1 + ((i * 37) % 5) * 0.08); return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; });
 };
 
 // ---------- covers: 16 distinct compositions ----------
@@ -335,7 +335,7 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
     case 'chart-bar': case 'chart-line': case 'chart-area': case 'chart-donut': case 'chart-hbar': {
       const kindMap = { 'chart-bar': 'bar', 'chart-line': 'line', 'chart-area': 'area', 'chart-donut': 'donut', 'chart-hbar': 'hbar' } as const;
       const labels = items.map(axisLabel).slice(0, 5);
-      while (labels.length < 4) labels.push(['Q1', 'Q2', 'Q3', 'Q4'][labels.length]!);
+      while (labels.length < 3) labels.push(['Q1', 'Q2', 'Q3', 'Q4'][labels.length]!);
       return [...head(d, b, kick, ctx),
         card(W * 0.07, H * 0.29, W * 0.58, H * 0.62, { name: 'Panel' }),
         chartEl(d, kindMap[kind], labels, valsFrom(items, labels.length), W * 0.1, H * 0.33, W * 0.52, H * 0.54),
@@ -395,8 +395,8 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
       return [...head(d, b, kick, ctx),
       card(W * 0.07, H * 0.29, W * 0.56, H * 0.62, { name: 'Panel' }),
       ...items.slice(0, n).flatMap((t, i) => [
-        shp('ellipse', W * 0.11, H * (0.335 + i * gap), 38, 38, A(i), { name: 'Check dot' }),
-        ctr(txt('✓', W * 0.11, H * (0.335 + i * gap) + 4, 38, 32, { size: 24, color: '#ffffff', name: 'Check', auto: false })),
+        shp('ellipse', W * 0.11, H * (0.32 + (i + 0.5) * gap) - 19, 38, 38, A(i), { name: 'Check dot' }),
+        shp('check', W * 0.11 + 10, H * (0.32 + (i + 0.5) * gap) - 8, 18, 16, '#ffffff', { name: 'Check' }),
         txt(t, W * 0.165, H * (0.32 + i * gap), W * 0.44, H * gap, { size: t.length > 58 ? 24 : 30, va: 'm', name: 'Row' })]),
       shp('round', W * 0.68, H * 0.29, W * 0.25, H * 0.62, { g: ['th:a2', 'th:a4'], a: 150 }, { rad: 28, name: 'Art panel' }),
       ill(pickIllustration(b.title + ' ' + items.join(' '), ctx.i), W * 0.72, H * 0.42, 220, ctx, { mk: 'hero' })]; }

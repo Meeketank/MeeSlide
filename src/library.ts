@@ -1,15 +1,14 @@
 // The "Add" drawer: shapes, illustrations, stickers, text styles, charts, tables and web embeds.
 import { h, ic, toast } from './dom';
 import { S } from './store';
-import { addChart, addEmbed, addEmoji, addIllustration, addImageFile, addShape, addTable, addText, addElement } from './actions';
+import { addEmbed, addEmoji, addIllustration, addImageFile, addShape, addTable, addText, addElement } from './actions';
 import { ILLUSTRATIONS, STICKERS, illSvg } from './illustrations';
 import { SHAPE_LIST, LINEAR } from './shapes';
 import { shapeSvg } from './render';
 import { newEl } from './model';
 import { themeOf } from './themes';
-import type { ChartKind } from './model';
 
-export type LibTab = 'text' | 'shapes' | 'art' | 'stickers' | 'charts' | 'tables' | 'more';
+export type LibTab = 'text' | 'shapes' | 'art' | 'stickers' | 'tables' | 'more';
 
 export function buildLibrary(tab: LibTab, close: () => void): HTMLElement {
   const root = h('div.libbody');
@@ -47,9 +46,6 @@ export function buildLibrary(tab: LibTab, close: () => void): HTMLElement {
   } else if (tab === 'stickers') {
     const q = h('input.libq', { type: 'text', placeholder: 'Paste any emoji here, then tap +', 'aria-label': 'Custom emoji' });
     root.append(h('div.crow', q, h('button.btn.sm', { onclick: () => { const v = q.value.trim(); if (v) addEmoji(v); } }, '+')), h('div.libgrid.emo', ...STICKERS.map((s) => h('button.libi.emoji', { onclick: done(() => addEmoji(s)), 'aria-label': 'Add ' + s }, s))));
-  } else if (tab === 'charts') {
-    const kinds: [ChartKind, string, string][] = [['bar', 'Columns', '📊'], ['hbar', 'Bars', '📶'], ['line', 'Line', '📈'], ['area', 'Area', '🏔️'], ['pie', 'Pie', '🥧'], ['donut', 'Donut', '🍩'], ['stacked', 'Stacked', '🧱'], ['radar', 'Radar', '🕸️'], ['scatter', 'Dots', '⚬']];
-    root.append(h('div.libgrid.one', ...kinds.map(([k, n, e]) => h('button.txs', { onclick: done(() => addChart(k)) }, h('span', `${e}  ${n}`)))), h('p.hint', 'Edit the numbers in the Design tab after adding.'));
   } else if (tab === 'tables') {
     const info = h('p.hint', 'Pick a size'); const g = h('div.tgrid');
     for (let r = 1; r <= 8; r++) for (let c = 1; c <= 8; c++) { const cell = h('i', { onmouseenter: () => { g.querySelectorAll('i').forEach((x, i) => (x as HTMLElement).classList.toggle('on', Math.floor(i / 8) + 1 <= r && (i % 8) + 1 <= c)); info.textContent = `${r} rows × ${c} columns`; }, onclick: done(() => addTable(r, c)) }); g.append(cell); }
