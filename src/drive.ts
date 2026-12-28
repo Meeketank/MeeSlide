@@ -36,6 +36,7 @@ async function call(url: string, init: RequestInit = {}, retry = true): Promise<
   if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: { message?: string } }; throw new Error(j.error?.message || `Google Drive said no (error ${r.status}).`); }
   return r;
 }
+export const driveCall = (url: string, init: RequestInit = {}) => call(url, init);
 export interface DriveFile { id: string; name: string; modifiedTime: string; size?: string }
 export async function listDrive(): Promise<DriveFile[]> {
   const q = encodeURIComponent("appProperties has { key='app' and value='meeslide' } and trashed=false");
@@ -53,7 +54,8 @@ export async function saveToDrive(deck: Deck): Promise<DriveLink> {
   const send = (id?: string) => call(id ? `${UP}/files/${id}?uploadType=multipart&fields=id,modifiedTime` : `${UP}/files?uploadType=multipart&fields=id,modifiedTime`, { method: id ? 'PATCH' : 'POST', headers, body });
   let r: Response;
   try { r = await send(deck.drive?.id); } catch (e) { if (deck.drive?.id && gone(e)) { deck.drive = null; r = await send(); } else throw e; }
-  const j = (await r.json()) as { id: string; modifiedTime?: string }; return deck.drive = { id: j.id, at: j.modifiedTime, saved };
+  const j = (await r.json()) as { id: string; modifiedTime?: string }; void savePreview(j.id, deck);
+  return deck.drive = { id: j.id, at: j.modifiedTime, saved };
 }
 const gone = (e: unknown) => /not found|404/i.test((e as Error).message);
 export async function openFromDrive(id: string): Promise<Deck> {
@@ -70,3 +72,18 @@ export async function shareDrive(id: string, email: string, role: 'writer' | 're
   await call(`${API}/files/${id}/permissions?sendNotificationEmail=true`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role, emailAddress: email }) });
 }
 export async function deleteFromDrive(id: string) { await call(`${API}/files/${id}`, { method: 'DELETE' }); }
+
+/** A PNG of the first slide kept in Drive (kind=preview, src=<deck file id>) so MeeDoc and the other MeeBuilds Applications can insert it
+ *  and send "Edit" back to MeeSlide. Replaced on every save. Best effort: the deck itself is already saved. */
+let lastPreview = 0;
+async function savePreview(src: string, deck: Deck): Promise<void> {
+  if (Date.now() - lastPreview < 60_000) return; lastPreview = Date.now(); // autosave runs often; one picture a minute is plenty
+  try {
+    const { exportPngs } = await import('./io/misc'), png = (await exportPngs(deck, 'current', 0)).blob;
+    const q = encodeURIComponent(`appProperties has { key='app' and value='meeslide' } and appProperties has { key='kind' and value='preview' } and appProperties has { key='src' and value='${src.replace(/[^\w-]/g, '')}' } and trashed=false`);
+    const old = ((await (await call(`${API}/files?q=${q}&fields=files(id)`)).json()).files?.[0]?.id) as string | undefined;
+    const md = JSON.stringify({ name: `${deck.title || 'Deck'}.png`, appProperties: { app: 'meeslide', kind: 'preview', src } }), b = '----mp' + Math.random().toString(36).slice(2);
+    const form = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${md}\r\n--${b}\r\nContent-Type: image/png\r\n\r\n`, png, `\r\n--${b}--`]);
+    await call(`${UP}/files${old ? '/' + old : ''}?uploadType=multipart&fields=id`, { method: old ? 'PATCH' : 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: form });
+  } catch { /* retried on the next save */ }
+}

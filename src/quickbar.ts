@@ -11,13 +11,14 @@ import { FONTS } from './inspector';
 import { adjustPanel, blurPanel, colorsPanel, cropPanel, effectsPanel, filterPanel, hasColors, maskPanel, opacityPanel, panelBox, spacingPanel, textFxPanel, type Panel } from './look';
 import { openElements } from './elements';
 import { chartEditor, chartGallery } from './chartui';
+import { meeAppName, sourceUrl } from './meelink';
 import { col, themeOf } from './themes';
 import type { Canvas } from './canvas';
 
 export interface QuickApi { animate: () => void; format: () => void; table: (e: El) => void; menuAt: (x: number, y: number) => void }
 
 export function swapPicture() {
-  const f = h('input', { type: 'file', accept: 'image/*', onchange: async () => { const x = f.files?.[0]; if (!x) return; try { setProps({ src: (await readImage(x)).src, cmap: undefined, crop: undefined }); } catch (er) { toast((er as Error).message, 'err'); } } }); f.click();
+  const f = h('input', { type: 'file', accept: 'image/*', onchange: async () => { const x = f.files?.[0]; if (!x) return; try { setProps({ src: (await readImage(x)).src, cmap: undefined, crop: undefined, mee: undefined }); } catch (er) { toast((er as Error).message, 'err'); } } }); f.click();
 }
 
 export function createQuickBar(host: HTMLElement, stage: HTMLElement, cv: Canvas, api: QuickApi) {
@@ -43,6 +44,7 @@ export function createQuickBar(host: HTMLElement, stage: HTMLElement, cv: Canvas
     if (one && e.k === 'chart') out.push(btn('chart', 'Edit chart', () => chartEditor(e), '.key'), btn('swap', 'Design', () => chartGallery(e)));
     if (one && e.k === 'table') out.push(btn('table', 'Edit cells', () => api.table(e), '.key'));
     if (one && e.k === 'ill') out.push(btn('swap', 'Swap', () => openElements({ swap: true })));
+    if (one && e.k === 'image' && e.mee) out.push(btn('link', `Edit in ${meeAppName(e.mee.app)}`, () => { window.open(sourceUrl(e.mee!.app, e.mee!.src), '_blank', 'noopener'); toast('Opened. Save there and this picture updates when you come back.'); }, '.key'));
     if (one && e.k === 'image') out.push(items('swap', 'Replace', () => [{ icon: 'picture', label: 'Photo from this device…', f: swapPicture }, { icon: 'art', label: 'From Elements…', f: () => openElements({ swap: true }) }, { icon: 'background', label: 'Use as the slide background', f: asBackground }]));
     if (one && (e.k === 'text' || e.k === 'shape')) out.push(btn('textbox', e.k === 'text' ? 'Edit text' : 'Write', () => cv.startEdit(e.id, false)));
     feel();

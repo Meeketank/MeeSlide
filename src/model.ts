@@ -51,6 +51,7 @@ export interface El {
   chart?: Chart;
   url?: string;                // link, or embed address
   vid?: boolean; poster?: string; play?: { auto?: boolean; loop?: boolean; all?: boolean; hide?: boolean; vol?: number }; // k 'media': a video or sound file in src
+  mee?: { app: string; src: string; at: string }; // a picture made in another MeeBuilds Application: where to send "Edit"
   mk?: string;                 // morph key: elements with the same key on two slides glide between them
 }
 /** Percentages where 100 is untouched (br, co, sa), -100 to 100 where 0 is untouched (wa warmth, ti tint, hi highlights, sh shadows), the rest from 0.

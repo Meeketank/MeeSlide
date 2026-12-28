@@ -31,7 +31,7 @@ export function openElements(o: { swap?: boolean; q?: string } = {}) {
       const { src, w, h: hh } = await readImage(await r.blob()), k = Math.min(1.4, (S.deck.h * (p.id === 'scenes' || p.id === 'people' ? 0.6 : 0.36)) / Math.max(w, hh));
       const ink = p.id === 'scenes' || p.id === 'people' ? { '#111827': 'th:text', ...(themeOf(S.deck).dark ? { '#ffffff': 'th:bg' } : {}) } : null; // so the lines show on a dark slide too
       const look: Partial<El> = { src, cmap: p.map || ink ? { ...p.map, ...ink } : undefined, fit: 'contain', name: it[1], alt: it[1] };
-      close(); if (o.swap && S.els()[0]?.k === 'image') setProps({ ...look, crop: undefined }); else addElement(newEl('image', { ...look, w: Math.round(w * k), h: Math.round(hh * k) }));
+      close(); if (o.swap && S.els()[0]?.k === 'image') setProps({ ...look, crop: undefined, mee: undefined }); else addElement(newEl('image', { ...look, w: Math.round(w * k), h: Math.round(hh * k) }));
     } catch { b.classList.remove('wait'); toast('That picture did not load. Check your connection and try again.', 'err'); }
   };
   const tile = (p: Pack, it: Item) => {
