@@ -9,6 +9,14 @@ const star = (n: number, inner: number) => {
   return 'M' + pts.join('L') + 'Z';
 };
 const circ = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const gear = () => {
+  const pts: string[] = [];
+  for (let i = 0; i < 32; i++) {
+    const r = i % 4 < 2 ? 48 : 38, a = (Math.PI * i) / 16 - Math.PI / 2;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return 'M' + pts.join('L') + 'Z' + circ(50, 50, 17);
+};
 
 /** Paths on a 100 x 100 box. rect, round, pill and ellipse are drawn at true size instead. */
 export const PATHS: Partial<Record<ShapeKind, string>> = {
@@ -43,6 +51,14 @@ export const PATHS: Partial<Record<ShapeKind, string>> = {
   arrowl: 'M100 30H40V4L0 50L40 96V70H100Z', arrowu: 'M30 100V40H4L50 0L96 40H70V100Z', arrowd: 'M30 0V60H4L50 100L96 60H70V0Z', arrowlr: 'M0 50L26 14V34H74V14L100 50L74 86V66H26V86Z', homeplate: 'M0 4H68L100 50L68 96H0Z',
   oval: 'M50 4C78 4 98 20 98 42S78 80 50 80C44 80 38 79 33 78L14 96L18 70C8 63 2 53 2 42C2 20 22 4 50 4Z', banner: 'M0 20H100L84 50L100 80H0L16 50Z', document: 'M0 4H100V82C76 70 56 78 40 88S12 98 0 90Z', minus: 'M4 38H96V62H4Z', equals: 'M4 22H96V42H4ZM4 58H96V78H4Z',
   elbow: 'M0 2H50V98H100', elbowarrow: 'M0 8H50V84H95M80 68L96 84L80 100', curve: 'M0 98C45 98 55 2 100 2', arc: 'M2 98C2 40 40 2 98 2', arrowboth: 'M24 32L6 50L24 68M6 50H94M76 32L94 50L76 68', bracel: 'M80 2C50 2 50 10 50 26V38C50 48 40 50 22 50C40 50 50 52 50 62V74C50 90 50 98 80 98', bracer: 'M20 2C50 2 50 10 50 26V38C50 48 60 50 78 50C60 50 50 52 50 62V74C50 90 50 98 20 98',
+  arch: 'M6 100V48A44 44 0 0 1 94 48V100Z',
+  wave: 'M0 58C16 30 32 30 48 58C64 86 80 86 100 54V100H0Z',
+  gear: gear(),
+  tag: 'M8 8H56L94 46L52 88L14 50Z' + circ(29, 29, 7),
+  play: 'M28 12L86 50L28 88Z',
+  pause: 'M22 12H42V88H22ZM58 12H78V88H58Z',
+  quote: 'M18 22C30 22 38 30 38 42C38 56 28 64 16 68L14 54C22 52 26 48 26 42H14V28C14 24 15 22 18 22ZM62 22C74 22 82 30 82 42C82 56 72 64 60 68L58 54C66 52 70 48 70 42H58V28C58 24 59 22 62 22Z',
+  sunburst: star(16, 0.72),
   line: 'M0 50H100',
   arrowline: 'M0 50H92M76 32L96 50L76 68',
 };
@@ -52,10 +68,10 @@ export const FLAT = new Set<ShapeKind>(['line', 'arrowline', 'squiggle', 'arrowb
 const G = (...a: [ShapeKind, string][]) => a.map(([k, label]) => ({ k, label }));
 export const SHAPE_GROUPS: { name: string; items: { k: ShapeKind; label: string }[] }[] = [
   { name: 'Lines and brackets', items: G(['line', 'Line'], ['arrowline', 'Arrow line'], ['arrowboth', 'Two-way arrow line'], ['elbow', 'Elbow line'], ['elbowarrow', 'Elbow arrow'], ['curve', 'Curve'], ['arc', 'Arc'], ['squiggle', 'Squiggle'], ['bracel', 'Left brace'], ['bracer', 'Right brace']) },
-  { name: 'Basic shapes', items: G(['rect', 'Rectangle'], ['round', 'Rounded'], ['pill', 'Pill'], ['ellipse', 'Circle'], ['triangle', 'Triangle'], ['rtriangle', 'Right triangle'], ['diamond', 'Diamond'], ['parallelogram', 'Slant'], ['trapezoid', 'Trapezoid'], ['pentagon', 'Pentagon'], ['hexagon', 'Hexagon'], ['octagon', 'Octagon'], ['ring', 'Ring'], ['piewedge', 'Pie'], ['teardrop', 'Teardrop'], ['frame', 'Frame'], ['corner', 'L-shape'], ['document', 'Document'], ['heart', 'Heart'], ['moon', 'Moon'], ['bolt', 'Bolt'], ['cloud', 'Cloud'], ['shield', 'Shield'], ['pin', 'Map pin']) },
-  { name: 'Block arrows', items: G(['arrow', 'Right arrow'], ['arrowl', 'Left arrow'], ['arrowu', 'Up arrow'], ['arrowd', 'Down arrow'], ['arrowlr', 'Two-way arrow'], ['chevron', 'Chevron'], ['homeplate', 'Arrow box']) },
+  { name: 'Basic shapes', items: G(['rect', 'Rectangle'], ['round', 'Rounded'], ['pill', 'Pill'], ['ellipse', 'Circle'], ['triangle', 'Triangle'], ['rtriangle', 'Right triangle'], ['diamond', 'Diamond'], ['parallelogram', 'Slant'], ['trapezoid', 'Trapezoid'], ['pentagon', 'Pentagon'], ['hexagon', 'Hexagon'], ['octagon', 'Octagon'], ['ring', 'Ring'], ['piewedge', 'Pie'], ['teardrop', 'Teardrop'], ['frame', 'Frame'], ['corner', 'L-shape'], ['document', 'Document'], ['heart', 'Heart'], ['moon', 'Moon'], ['bolt', 'Bolt'], ['cloud', 'Cloud'], ['shield', 'Shield'], ['pin', 'Map pin'], ['arch', 'Arch'], ['wave', 'Wave'], ['gear', 'Gear'], ['tag', 'Tag']) },
+  { name: 'Block arrows', items: G(['arrow', 'Right arrow'], ['arrowl', 'Left arrow'], ['arrowu', 'Up arrow'], ['arrowd', 'Down arrow'], ['arrowlr', 'Two-way arrow'], ['chevron', 'Chevron'], ['homeplate', 'Arrow box'], ['play', 'Play'], ['pause', 'Pause']) },
   { name: 'Maths and marks', items: G(['plus', 'Plus'], ['minus', 'Minus'], ['cross', 'Cross'], ['equals', 'Equals'], ['check', 'Tick']) },
-  { name: 'Stars, banners and callouts', items: G(['star', 'Star'], ['star6', 'Six-point star'], ['star8', 'Eight-point star'], ['burst', 'Burst'], ['sparkle', 'Sparkle'], ['flower', 'Flower'], ['banner', 'Banner'], ['ticket', 'Ticket'], ['bubble', 'Speech'], ['oval', 'Oval speech']) },
+  { name: 'Stars, banners and callouts', items: G(['star', 'Star'], ['star6', 'Six-point star'], ['star8', 'Eight-point star'], ['burst', 'Burst'], ['sparkle', 'Sparkle'], ['flower', 'Flower'], ['banner', 'Banner'], ['ticket', 'Ticket'], ['bubble', 'Speech'], ['oval', 'Oval speech'], ['quote', 'Quote'], ['sunburst', 'Sunburst']) },
   { name: 'Soft shapes', items: G(['blob1', 'Blob 1'], ['blob2', 'Blob 2'], ['blob3', 'Blob 3']) },
 ];
 export const SHAPE_LIST = SHAPE_GROUPS.flatMap((g) => g.items);

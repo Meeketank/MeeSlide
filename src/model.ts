@@ -11,7 +11,8 @@ export type ShapeKind =
   | 'rect' | 'round' | 'ellipse' | 'triangle' | 'diamond' | 'pentagon' | 'hexagon' | 'star' | 'burst' | 'arrow' | 'chevron'
   | 'heart' | 'cloud' | 'bubble' | 'blob1' | 'blob2' | 'blob3' | 'plus' | 'ring' | 'moon' | 'bolt' | 'pill' | 'line' | 'arrowline' | 'squiggle' | 'sparkle' | 'flower' | 'ticket' | 'trapezoid' | 'parallelogram' | 'cross' | 'check'
   | 'rtriangle' | 'octagon' | 'star6' | 'star8' | 'teardrop' | 'piewedge' | 'frame' | 'corner' | 'shield' | 'pin' | 'arrowl' | 'arrowu' | 'arrowd' | 'arrowlr' | 'homeplate' | 'oval' | 'banner' | 'document' | 'minus' | 'equals'
-  | 'elbow' | 'elbowarrow' | 'curve' | 'arc' | 'arrowboth' | 'bracel' | 'bracer';
+  | 'elbow' | 'elbowarrow' | 'curve' | 'arc' | 'arrowboth' | 'bracel' | 'bracer'
+  | 'arch' | 'wave' | 'gear' | 'tag' | 'play' | 'pause' | 'quote' | 'sunburst';
 
 export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'stacked' | 'radar' | 'scatter';
 export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string };

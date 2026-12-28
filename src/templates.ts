@@ -1,7 +1,8 @@
-// 60 ready-made decks. Each is a short outline (see deckFromOutline) plus a look, a transition and an entrance effect.
+// 56 flagship template decks. Each is a named design concept (see designs.ts) with its own
+// cover composition and purpose-built slide sequence, plus a look, transition and entrance.
 import type { Deck } from './model';
-import { newSlide, uid } from './model';
-import { deckFromOutline } from './layouts';
+import { designDeck, conceptOf } from './designs';
+export { conceptOf };
 import { ILLUSTRATIONS, ILL_STYLES } from './illustrations';
 import { KITS } from './looks';
 
@@ -70,31 +71,42 @@ const R: Row[] = [
 ];
 export const TEMPLATES: Tpl[] = R.map(([cat, name, blurb, theme, tx, an, o], i) => ({ id: 't' + i, cat, name, blurb, theme, tx, an, outline: o.split('~').join('\n') }));
 
+
+/** Curated hero illustration per template: relevant, and unique across the gallery. */
+const HEROES: Record<string, string> = {
+  'Startup pitch': 'rocket', 'Seed investor deck': 'gem', 'Product launch': 'sparkles', 'Demo day': 'laptop',
+  'Quarterly review': 'growth', 'Weekly update': 'clock', 'Project kickoff': 'target', 'Company profile': 'globe2',
+  'Sales proposal': 'handshake', 'Business plan': 'bulb', 'Meeting agenda': 'calendar2', 'Annual report': 'crown',
+  'Training course': 'shield', 'Class project': 'book', 'Science report': 'microscope', 'Book report': 'bookopen',
+  'History lesson': 'globe', 'Study notes': 'pencil', 'Language lesson': 'chat', 'Math concepts': 'puzzle',
+  'Thesis defence': 'ruler', 'Career day': 'star', 'Teacher welcome': 'sun', 'Weekend recap': 'coffee',
+  'Photo dump': 'camera2', 'Get to know me': 'ghost', 'Playlist share': 'dj', 'Travel diary': 'plane',
+  'Friend group news': 'megaphone', 'Birthday memories': 'cake', 'Gaming squad': 'gamepad', 'Club intro': 'balloon',
+  'Fan page': 'tv', 'Party invite': 'ticket2', 'Wedding story': 'rings', 'Conference talk': 'mic',
+  'Webinar': 'camera', 'Festival plan': 'headphones', 'Award night': 'trophy', 'Farewell': 'heart',
+  'Portfolio': 'paint', 'Moodboard': 'flower', 'Brand guide': 'check', 'Short story': 'moon',
+  'Comic style': 'fire', 'Study plan': 'checklist', 'Goal setting': 'mountain', 'Fitness plan': 'dumbbell',
+  'Recipe deck': 'pizza', 'Home move': 'house', 'Marketing plan': 'funnel2', 'Social media report': 'chart',
+  'Case study': 'medal', 'Pricing page': 'gift', 'Newsletter': 'mail', 'Event promo': 'stage2',
+};
+
 export interface Look { title: number; kit: number; style: string; hero: string; flavor: number }
-/** Every template gets its own mix: no two share a theme with the same decoration, and no two share a hero picture. */
+/** Every template gets its own mix: curated hero, unique theme/decoration pairing, own illustration style. */
 export const LOOKS: Look[] = (() => {
   const usedKit = new Set<string>(), usedHero = new Set<string>();
   return TEMPLATES.map((t, i) => {
     let kit = (i * 7) % KITS.length; while (usedKit.has(t.theme + kit)) kit = (kit + 1) % KITS.length; usedKit.add(t.theme + kit);
     const words = new Set((t.name + ' ' + t.blurb + ' ' + t.cat + ' ' + t.outline.slice(0, 160)).toLowerCase().match(/[a-z]{3,}/g) ?? []);
-    let best = '', bs = -1;
-    for (const il of ILLUSTRATIONS) { if (usedHero.has(il.id)) continue; const tags = (il.tags + ' ' + il.name.toLowerCase()).split(' '); let sc = 0; for (const w of words) if (tags.includes(w)) sc++; if (sc > bs) { bs = sc; best = il.id; } }
+    let best = HEROES[t.name] && !usedHero.has(HEROES[t.name]) ? HEROES[t.name]! : '', bs = -1;
+    if (!best) for (const il of ILLUSTRATIONS) { if (usedHero.has(il.id)) continue; const tags = (il.tags + ' ' + il.name.toLowerCase()).split(' '); let sc = 0; for (const w of words) if (tags.includes(w)) sc++; if (sc > bs) { bs = sc; best = il.id; } }
     usedHero.add(best);
     return { title: (i * 3 + Math.floor(i / 5)) % 5, kit, style: ILL_STYLES[(i * 5) % ILL_STYLES.length]!.id, hero: best, flavor: i % 4 };
   });
 })();
 
-/** Builds a template deck: layouts and pictures from the outline, its own decoration, then the transition and entrance effect. */
+/** Builds a template deck from its flagship design concept: unique cover, purpose-built
+ *  slide types, layered illustration scene, staggered entrances, theme-token colours. */
 export function deckFromTemplate(t: Tpl): Deck {
   const look = LOOKS[TEMPLATES.indexOf(t)]!;
-  const d = deckFromOutline(t.outline, t.theme, 'wide', t.name, { flavor: look.flavor, hero: look.hero, ills: look.style, title: look.title });
-  d.master = newSlide({ id: 'master', els: KITS[look.kit]!.build(d.w, d.h) });
-  for (const s of d.slides) {
-    s.tr = { fx: t.tx, dur: 0.7, auto: null };
-    const title = s.els.find((e) => e.name === 'Title');
-    if (title) s.anims.push({ id: uid(), el: title.id, kind: 'in', trig: 'after', fx: t.an as never, dur: 0.7, delay: 0.1, ease: 'ease-out', by: 'all' });
-    const body = s.els.find((e) => e.name === 'Body');
-    if (body) s.anims.push({ id: uid(), el: body.id, kind: 'in', trig: 'after', fx: 'rise' as never, dur: 0.6, delay: 0.1, ease: 'ease-out', by: 'all' });
-  }
-  return d;
+  return designDeck(t, look);
 }
