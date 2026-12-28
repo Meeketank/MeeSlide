@@ -7,6 +7,36 @@ import '@fontsource/space-mono/400.css'; import '@fontsource/space-mono/700.css'
 import '@fontsource/syne/700.css'; import '@fontsource/syne/800.css';
 import '@fontsource/bungee/400.css'; import '@fontsource/caveat/400.css'; import '@fontsource/caveat/700.css';
 import '@fontsource/dm-serif-display/400.css'; import '@fontsource/playfair-display/400.css'; import '@fontsource/playfair-display/700.css';
+// Innovative font library (Canva/PowerPoint mix): woff2 files download only
+// when a design actually uses the family, font-display: swap via Fontsource.
+import '@fontsource/manrope/400.css'; import '@fontsource/manrope/700.css';
+import '@fontsource/sora/400.css'; import '@fontsource/sora/700.css';
+import '@fontsource/plus-jakarta-sans/400.css'; import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/libre-franklin/400.css'; import '@fontsource/libre-franklin/700.css';
+import '@fontsource/work-sans/400.css'; import '@fontsource/work-sans/700.css';
+import '@fontsource/dm-sans/400.css'; import '@fontsource/dm-sans/700.css';
+import '@fontsource/fraunces/400.css'; import '@fontsource/fraunces/700.css';
+import '@fontsource/lora/400.css'; import '@fontsource/lora/700.css';
+import '@fontsource/merriweather/400.css'; import '@fontsource/merriweather/700.css';
+import '@fontsource/archivo/400.css'; import '@fontsource/archivo/700.css';
+import '@fontsource/oswald/400.css'; import '@fontsource/oswald/700.css';
+import '@fontsource/bebas-neue/400.css'; import '@fontsource/bebas-neue/700.css';
+import '@fontsource/anton/400.css'; import '@fontsource/anton/700.css';
+import '@fontsource/montserrat/400.css'; import '@fontsource/montserrat/700.css';
+import '@fontsource/raleway/400.css'; import '@fontsource/raleway/700.css';
+import '@fontsource/nunito/400.css'; import '@fontsource/nunito/700.css';
+import '@fontsource/quicksand/400.css'; import '@fontsource/quicksand/700.css';
+import '@fontsource/pacifico/400.css'; import '@fontsource/pacifico/700.css';
+import '@fontsource/dancing-script/400.css'; import '@fontsource/dancing-script/700.css';
+import '@fontsource/permanent-marker/400.css'; import '@fontsource/permanent-marker/700.css';
+import '@fontsource/jetbrains-mono/400.css'; import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/ibm-plex-sans/400.css'; import '@fontsource/ibm-plex-sans/700.css';
+import '@fontsource/crimson-pro/400.css'; import '@fontsource/crimson-pro/700.css';
+import '@fontsource/cinzel/400.css'; import '@fontsource/cinzel/700.css';
+import '@fontsource/jost/400.css'; import '@fontsource/jost/700.css';
+import '@fontsource/lexend/400.css'; import '@fontsource/lexend/700.css';
+import '@fontsource/urbanist/400.css'; import '@fontsource/urbanist/700.css';
+import '@fontsource/comfortaa/400.css'; import '@fontsource/comfortaa/700.css';
 import './style.css';
 import './editor.css';
 import './handoff';
