@@ -205,6 +205,73 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       ctr(T(W * 0.14, H * 0.5, W * 0.72, H * 0.24, 84)),
       ctr(S(W * 0.24, H * 0.76, W * 0.52)),
       ...pill(ctx.cat, W * 0.5 - 95, H * 0.88, 190, 'th:a2')];
+    case 'band': return [ // Google-Slides-style top band, title anchored low-left
+      shp('rect', 0, 0, W, H * 0.3, { g: ['th:a1', 'th:a2'], a: 90 }, { name: 'Band' }),
+      ill(ctx.hero, W * 0.8, H * 0.045, 150, ctx, { mk: 'hero' }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.1, 500, 30, { size: 19, ls: 5, color: '#ffffff', name: 'Cat', auto: false }),
+      T(W * 0.07, H * 0.4, W * 0.78, H * 0.3, 92, { va: 't', lh: 1.0 }),
+      shp('rect', W * 0.07, H * 0.74, 140, 8, 'th:a3', { name: 'Rule' }),
+      S(W * 0.07, H * 0.79, W * 0.62)];
+    case 'rail': return [ // slim right rail with vertical label, airy left column
+      shp('rect', W * 0.88, 0, W * 0.12, H, { g: ['th:a2', 'th:a4'], a: 180 }, { name: 'Rail' }),
+      txt(ctx.cat.toUpperCase(), W * 0.905, H * 0.08, 60, H * 0.8, { size: 19, ls: 6, color: '#ffffff', tdir: 'down', name: 'Rail label', auto: false }),
+      ill(ctx.hero, W * 0.07, H * 0.09, 120, ctx, { mk: 'hero' }),
+      T(W * 0.07, H * 0.34, W * 0.74, H * 0.32, 88, { va: 't', lh: 1.0 }),
+      S(W * 0.07, H * 0.7, W * 0.66),
+      shp('pill', W * 0.07, H * 0.87, 110, 9, 'th:a1', { name: 'Rule' })];
+    case 'frame': return [ // luxury double frame, centred serif
+      shp('rect', W * 0.045, H * 0.06, W * 0.91, H * 0.88, null, { stroke: { c: 'th:a1', w: 3 }, name: 'Frame' }),
+      shp('rect', W * 0.06, H * 0.085, W * 0.88, H * 0.83, null, { stroke: { c: 'th:a3', w: 1 }, name: 'Frame inner' }),
+      ctr(txt('✦  ' + ctx.cat.toUpperCase() + '  ✦', W * 0.2, H * 0.14, W * 0.6, 30, { size: 18, ls: 6, color: 'th:a1', name: 'Cat', auto: false })),
+      ctr(T(W * 0.14, H * 0.26, W * 0.72, H * 0.3, 86)),
+      shp('diamond', W * 0.5 - 14, H * 0.6, 28, 28, 'th:a3', { name: 'Diamond' }),
+      ctr(S(W * 0.24, H * 0.67, W * 0.52)),
+      ill(ctx.hero, W * 0.5 - 45, H * 0.8, 90, ctx, { mk: 'hero' })];
+    case 'diagonal': return [ // bold diagonal colour field
+      shp('triangle', W * 0.42, 0, W * 0.58, H, { g: ['th:a1', 'th:a3'], a: 140 }, { r: 180, name: 'Diagonal' }),
+      ill(ctx.hero, W * 0.72, H * 0.12, 210, ctx, { mk: 'hero' }),
+      ...pill(ctx.cat, W * 0.07, H * 0.12, 180, 'th:a2'),
+      T(W * 0.07, H * 0.26, W * 0.56, H * 0.36, 86, { va: 't', lh: 1.0 }),
+      S(W * 0.07, H * 0.66, W * 0.44)];
+    case 'orb': return [ // giant gradient orb right, title left (Canva gradient style)
+      shp('ellipse', W * 0.56, -H * 0.28, 680, 680, { g: ['th:a1', 'th:a3', 'th:a2'], a: 135 }, { op: 0.92, name: 'Orb' }),
+      shp('ellipse', W * 0.63, -H * 0.18, 500, 500, null, { stroke: { c: '#ffffff', w: 2 }, op: 0.5, name: 'Orb ring' }),
+      ill(ctx.hero, W * 0.7, H * 0.16, 230, ctx, { mk: 'hero' }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat', auto: false }),
+      T(W * 0.07, H * 0.24, W * 0.58, H * 0.38, 90, { va: 't', lh: 1.0 }),
+      S(W * 0.07, H * 0.66, W * 0.48)];
+    case 'grid': return [ // four-quadrant data grid cover
+      ...[0, 1, 2, 3].map((i) => card(W * (0.62 + (i % 2) * 0.17), H * (0.12 + Math.floor(i / 2) * 0.38), W * 0.15, H * 0.33, { name: 'Quadrant' })),
+      ill(ctx.hero, W * 0.645, H * 0.16, 110, ctx, { mk: 'hero' }),
+      chartEl(d, 'bar', ['A', 'B', 'C'], valsFrom(b.items, 3), W * 0.8, H * 0.17, W * 0.13, H * 0.22),
+      ctr(txt('▲ 18%', W * 0.62, H * 0.58, W * 0.15, 50, { font: 'head', size: 40, color: 'th:a1', name: 'Stat' })),
+      ctr(txt('4.8 ★', W * 0.79, H * 0.58, W * 0.15, 50, { font: 'head', size: 40, color: 'th:a3', name: 'Stat' })),
+      ...pill(ctx.cat, W * 0.07, H * 0.12, 180, 'th:a1'),
+      T(W * 0.07, H * 0.26, W * 0.5, H * 0.36, 82, { va: 't', lh: 1.02 }),
+      S(W * 0.07, H * 0.66, W * 0.46)];
+    case 'baseline': return [ // minimal: huge title sitting on a baseline rule
+      ill(ctx.hero, W * 0.82, H * 0.1, 130, ctx, { mk: 'hero' }),
+      txt(ctx.cat.toUpperCase() + ' — ' + ctx.name.toUpperCase(), W * 0.07, H * 0.12, W * 0.7, 30, { size: 17, ls: 4, color: 'th:mute', name: 'Cat', auto: false }),
+      T(W * 0.07, H * 0.34, W * 0.86, H * 0.34, 104, { va: 'b', lh: 0.98 }),
+      shp('rect', W * 0.07, H * 0.72, W * 0.86, 5, 'th:a1', { name: 'Baseline' }),
+      S(W * 0.07, H * 0.77, W * 0.64)];
+    case 'browser': return [ // product window mockup (SaaS / PowerPoint product style)
+      card(W * 0.48, H * 0.12, W * 0.45, H * 0.76, { rad: 22, name: 'Window' }),
+      shp('rect', W * 0.48, H * 0.12, W * 0.45, 52, 'th:a1', { op: 0.16, name: 'Window bar' }),
+      ...[0, 1, 2].map((i) => shp('ellipse', W * (0.505 + i * 0.028), H * 0.145, 16, 16, A(i + 2), { name: 'Dot' })),
+      shp('pill', W * 0.61, H * 0.14, W * 0.28, 26, 'th:card', { name: 'Url bar' }),
+      ill(ctx.hero, W * 0.6, H * 0.26, 200, ctx, { mk: 'hero' }),
+      ...[0, 1, 2].map((i) => shp('pill', W * 0.53, H * (0.68 + i * 0.07), W * (0.35 - i * 0.07), 16, A(i), { op: 0.55, name: 'Skeleton line' })),
+      ...pill(ctx.cat, W * 0.07, H * 0.14, 180, 'th:a2'),
+      T(W * 0.07, H * 0.28, W * 0.38, H * 0.34, 76, { va: 't', lh: 1.02 }),
+      S(W * 0.07, H * 0.66, W * 0.36)];
+    case 'bars': return [ // ascending bars graphic, growth story
+      ...[0.32, 0.5, 0.68, 0.88].map((hh, i) => shp('round', W * (0.64 + i * 0.085), H * (0.92 - hh), W * 0.06, H * hh, { g: [A(i), A(i + 1)], a: 180 }, { rad: 14, name: 'Bar' })),
+      ill(ctx.hero, W * 0.72, H * 0.06, 120, ctx, { mk: 'hero' }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat', auto: false }),
+      T(W * 0.07, H * 0.24, W * 0.54, H * 0.36, 88, { va: 't', lh: 1.0 }),
+      S(W * 0.07, H * 0.64, W * 0.46),
+      shp('pill', W * 0.07, H * 0.84, 150, 10, 'th:a3', { name: 'Rule' })];
     default: return cover(d, b, { ...c, cover: 'split' }, ctx);
   }
 }

@@ -19,14 +19,14 @@ describe('flagship template designs', () => {
   });
 });
 
-describe('500+ template catalog', () => {
-  it('has at least 500 templates across many categories, majority professional', () => {
-    expect(TEMPLATES.length).toBeGreaterThanOrEqual(500);
+describe('unique template catalog', () => {
+  it('has at least 400 genuinely distinct templates across many categories, majority professional', () => {
+    expect(TEMPLATES.length).toBeGreaterThanOrEqual(400);
     const cats = new Map<string, number>();
     for (const t of TEMPLATES) cats.set(t.cat, (cats.get(t.cat) ?? 0) + 1);
     expect(cats.size).toBeGreaterThanOrEqual(16);
     for (const c of ['Business', 'Startup', 'Marketing', 'Sales', 'Finance', 'Tech & SaaS', 'Education', 'Healthcare', 'Real Estate', 'HR & People', 'Legal', 'Nonprofit'])
-      expect(cats.get(c) ?? 0, c).toBeGreaterThanOrEqual(12);
+      expect(cats.get(c) ?? 0, c).toBeGreaterThanOrEqual(8);
     const pro = TEMPLATES.filter((t) => conceptOf(t).pro).length;
     expect(pro / TEMPLATES.length).toBeGreaterThan(0.6);
   });
@@ -65,4 +65,17 @@ describe('500+ template catalog', () => {
       expect(paints, t.name).toContain('th:a2');
     }
   }, 60000);
+});
+
+describe('uniqueness over count', () => {
+  it('no pack appears more than twice and variants never share a cover', () => {
+    const byBlurb = new Map<string, typeof TEMPLATES>();
+    for (const t of TEMPLATES.slice(56)) byBlurb.set(t.blurb, [...(byBlurb.get(t.blurb) ?? []), t]);
+    for (const [, group] of byBlurb) {
+      expect(group.length).toBeLessThanOrEqual(2);
+      if (group.length === 2) expect(conceptOf(group[0]!).cover).not.toBe(conceptOf(group[1]!).cover);
+    }
+    const covers = new Set(TEMPLATES.map((t) => conceptOf(t).cover));
+    expect(covers.size).toBeGreaterThanOrEqual(22);
+  });
 });
