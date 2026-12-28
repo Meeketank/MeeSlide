@@ -18,7 +18,7 @@ const PREVIEW = "appProperties has { key='kind' and value='preview' }";
 export async function listAssets(): Promise<Asset[]> {
   const q = encodeURIComponent(`${PREVIEW} and trashed=false`);
   const j = await (await driveCall(`${API}/files?q=${q}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime,appProperties)`)).json() as { files: { id: string; name: string; modifiedTime: string; appProperties?: Record<string, string> }[] };
-  return j.files.filter((f) => f.appProperties?.app && f.appProperties.src).map((f) => ({ id: f.id, name: f.name.replace(/\.png$/i, ''), app: f.appProperties!.app!, src: f.appProperties!.src!, at: f.modifiedTime }));
+  return j.files.filter((f) => f.appProperties?.app && f.appProperties.src && f.appProperties.app !== 'meeslide').map((f) => ({ id: f.id, name: f.name.replace(/\.png$/i, ''), app: f.appProperties!.app!, src: f.appProperties!.src!, at: f.modifiedTime }));
 }
 const blobOf = async (id: string) => (await driveCall(`${API}/files/${id}?alt=media`)).blob();
 async function latest(app: string, src: string): Promise<Asset | null> {
