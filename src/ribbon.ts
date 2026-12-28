@@ -14,6 +14,8 @@ import { newEl } from './model';
 import { FX, TRANSITIONS, previewSlide } from './anim';
 import { LAYOUTS } from './layouts';
 import type { LibTab } from './library';
+import { pen, setPen } from './draw';
+import { webPictures } from './webpics';
 
 export interface RibbonApi { openLib: (t: LibTab, label: string) => void; pickPicture: () => void; insp: () => Inspector; cv: () => Canvas; present: (from: number, notes?: boolean) => void; find: () => void; comments: () => void; newSlide: (anchor: HTMLElement) => void; toggleNotes: () => void; master: () => void; settings: () => void; showPane: (tab: 'animate' | 'slide' | 'theme' | 'design') => void }
 
@@ -55,15 +57,15 @@ export function createRibbon(api: RibbonApi): HTMLElement {
         colorBtn('Highlight', undefined, (c) => { if (api.cv().hasSel()) api.cv().exec('hiliteColor', col(c, themeOf(S.deck)).slice(0, 7)); else act(() => { sel().forEach((e) => allRuns(e).forEach((r) => { r.hl = c; })); commit(); })(); }))),
     grp('Paragraph', row(mini('list', 'Bullets', act(() => setParaProps({ bul: 'dot' }))), mini('listn', 'Numbering', act(() => setParaProps({ bul: 'num' }))), mini('outdent', 'Decrease indent', act(() => { sel().forEach((e) => e.paras?.forEach((p) => { p.lvl = Math.max(0, (p.lvl ?? 0) - 1); })); commit('lvl'); })), mini('indent', 'Increase indent', act(() => { sel().forEach((e) => e.paras?.forEach((p) => { p.lvl = Math.min(5, (p.lvl ?? 0) + 1); })); commit('lvl'); })), mini('cols', 'Columns', (b) => drop(b, [1, 2, 3, 4].map((n) => [n + (n === 1 ? ' column' : ' columns'), () => act(() => setProps({ cols: n }, 'cols'))()] as [string, () => void])))),
       row(mini('alignl', 'Align left', edit('justifyLeft', () => setParaProps({ al: 'l' }))), mini('alignc', 'Centre', edit('justifyCenter', () => setParaProps({ al: 'c' }))), mini('alignr', 'Align right', edit('justifyRight', () => setParaProps({ al: 'r' }))), mini('alignj', 'Justify', edit('justifyFull', () => setParaProps({ al: 'j' }))))),
-    grp('Drawing', shapesRow, h('div.rrow', small('arrange', 'Arrange', (b) => drop(b, [['Bring to front', () => reorder('front')], ['Send to back', () => reorder('back')], ['Forward', () => reorder('forward')], ['Backward', () => reorder('backward')], ['Group', groupSelection], ['Ungroup', ungroupSelection], ['Align left', () => align('l')], ['Align centre', () => align('c')], ['Align right', () => align('r')], ['Distribute across', () => distribute('h')], ['Flip horizontal', () => flip('x')], ['Flip vertical', () => flip('y')]] as [string, () => void][])),
-      colorBtn('Shape fill', undefined, (c) => act(() => setProps({ fill: c }, 'fill'))(), { none: true }), colorBtn('Shape outline', undefined, (c) => act(() => setProps({ stroke: c ? { c, w: 4 } : null }, 'stroke'))(), { none: true }), small('conn', 'Connect', () => { if (!connectSelection()) toast('Select two objects with Shift first.'); }))),
-    grp('Editing', stack(small('find', 'Find', api.find), small('replace', 'Replace', api.find), small('select', 'Select all', () => import('./store').then((m) => m.select(S.slide.els.filter((e) => !e.hide).map((e) => e.id)))), small('trash', 'Delete', act(deleteSelection)))));
+    grp('Drawing', shapesRow, small('shape', 'All shapes', () => api.openLib('shapes', 'Shapes')), h('div.rrow', small('arrange', 'Arrange', (b) => drop(b, [['Bring to front', () => reorder('front')], ['Send to back', () => reorder('back')], ['Forward', () => reorder('forward')], ['Backward', () => reorder('backward')], ['Group', groupSelection], ['Ungroup', ungroupSelection], ['Align left', () => align('l')], ['Align centre', () => align('c')], ['Align right', () => align('r')], ['Distribute across', () => distribute('h')], ['Flip horizontal', () => flip('x')], ['Flip vertical', () => flip('y')]] as [string, () => void][])),
+      colorBtn('Shape fill', undefined, (c) => act(() => setProps({ fill: c }, 'fill'))(), { none: true }), colorBtn('Shape outline', undefined, (c) => act(() => setProps({ stroke: c ? { c, w: 4 } : null }, 'stroke'))(), { none: true }), mini('conn', 'Connect two selected objects', () => { if (!connectSelection()) toast('Select two objects with Shift first.'); }))),
+    grp('Editing', stack(mini('find', 'Find (Ctrl+F)', api.find), mini('replace', 'Replace', api.find), mini('select', 'Select all', () => import('./store').then((m) => m.select(S.slide.els.filter((e) => !e.hide).map((e) => e.id)))), mini('trash', 'Delete', act(deleteSelection)))));
 
   // ---- Insert
   const insert = h('div.rpanel', { 'data-t': 'Insert' },
     grp('Slides', big('newslide', 'New slide', (b) => api.newSlide(b))),
     grp('Tables', big('table', 'Table', () => api.openLib('tables', 'Table'))),
-    grp('Images', big('image', 'Picture', api.pickPicture), big('magic', 'Animated art', () => api.openLib('art', 'Animated illustrations')), big('sticker', 'Stickers', () => api.openLib('stickers', 'Stickers and emoji'))),
+    grp('Images', big('image', 'Picture', api.pickPicture), big('cloud', 'Online pictures', webPictures), big('magic', 'Animated art', () => api.openLib('art', 'Animated illustrations')), big('sticker', 'Stickers', () => api.openLib('stickers', 'Stickers and emoji'))),
     grp('Illustrations', big('shape', 'Shapes', () => api.openLib('shapes', 'Shapes')), big('chart', 'Chart', () => api.openLib('charts', 'Charts'))),
     grp('Media', big('embed', 'Video or web', () => api.openLib('more', 'Pictures, video and web'))),
     grp('Text', big('text', 'Text and styles', () => api.openLib('text', 'Text')), big('link', 'Link', () => { api.showPane('design'); toast('Pick an object, then type the link in the panel on the right.'); })),
@@ -86,6 +88,15 @@ export function createRibbon(api: RibbonApi): HTMLElement {
     grp('Animation', h('div.rgal', ...FX.map((f) => h('button.rb.gal', { title: f.kind === 'in' ? 'Entrance: ' + f.label : f.kind === 'out' ? 'Exit: ' + f.label : 'Emphasis: ' + f.label, onclick: () => { if (!S.sel.length) { toast('Click an object first.'); return; } addAnim(f.id); } }, h('span.e', f.emoji), h('span', f.label))))),
     grp('Advanced', big('fx', 'Animation pane', () => api.showPane('animate'))));
 
+  // ---- Draw
+  const penBtn = big('pencil', 'Pen', () => { setPen(api.cv(), !pen.on); penBtn.classList.toggle('on', pen.on); });
+  const hlBtn = big('pencil', 'Highlighter', () => { pen.hl = !pen.hl; hlBtn.classList.toggle('on', pen.hl); if (!pen.on) { setPen(api.cv(), true); penBtn.classList.add('on'); } });
+  const draw = h('div.rpanel', { 'data-t': 'Draw' },
+    grp('Tools', penBtn, hlBtn, big('eyeoff', 'Stop drawing', () => { setPen(api.cv(), false); penBtn.classList.remove('on'); })),
+    grp('Pen', colorBtn('Pen colour', pen.color, (c) => { pen.color = col(c, themeOf(S.deck)).slice(0, 7); }), h('label.rwidth', 'Thickness ', h('input', { type: 'range', min: 2, max: 30, value: String(pen.w), 'aria-label': 'Pen thickness', oninput: (e: Event) => { pen.w = Number((e.target as HTMLInputElement).value); } }))),
+    grp('Shapes', shapesRow.cloneNode(true) as HTMLElement),
+    grp('Convert', big('trash', 'Delete selected', act(deleteSelection))));
+
   // ---- Slide Show / Review / View
   const show = h('div.rpanel', { 'data-t': 'Slide Show' },
     grp('Start slide show', big('fromstart', 'From beginning', () => api.present(0)), big('fromhere', 'From current slide', () => api.present(S.cur)), big('presenter', 'With notes', () => api.present(S.cur, true))),
@@ -97,7 +108,7 @@ export function createRibbon(api: RibbonApi): HTMLElement {
     grp('Show', big('grid', 'Gridlines', () => { const c = api.cv(); c.grid = !c.grid; c.render(); }), big('notes', 'Notes', api.toggleNotes)),
     grp('Master', big('master', 'Slide master', api.master)));
 
-  const tabs: [string, HTMLElement][] = [['Home', home], ['Insert', insert], ['Design', design], ['Transitions', trTab], ['Animations', anTab], ['Slide Show', show], ['Review', review], ['View', view]];
+  const tabs: [string, HTMLElement][] = [['Home', home], ['Insert', insert], ['Draw', draw], ['Design', design], ['Transitions', trTab], ['Animations', anTab], ['Slide Show', show], ['Review', review], ['View', view]];
   const strip = h('div.rtabs', { role: 'tablist' });
   const body = h('div.rbody');
   const open = (name: string) => { strip.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === name)); body.replaceChildren(tabs.find((t) => t[0] === name)![1]); localStorage.setItem('meeslide.tab', name); };
