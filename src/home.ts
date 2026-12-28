@@ -4,6 +4,7 @@
 // frame-budgeted queue only near the viewport and unload when far away, so
 // fast scrolling through hundreds of templates never mounts everything at once.
 import { h, ic, toast } from './dom';
+import { icon } from './icons';
 import { deleteSaved, listDecks, loadDeck, openDeck } from './store';
 import { slideFromLayout } from './layouts';
 import { TEMPLATES, TPL_CATS, deckFromTemplate, conceptOf, type Tpl } from './templates';
@@ -147,10 +148,9 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
       h('div.tph'), h('div.tmini.tminiph'), h('b', t.name), h('small', t.cat));
     cardTpl.set(c, t); io.observe(c); return c;
   };
-  // Blank card: same box as template cards (cover + mini strip), pinned first everywhere.
+  // Blank card: pinned first everywhere.
   const blankCard = () => h('button.tcard.blankcard', { title: 'Start with a blank slide', onclick: () => blank() },
     h('div.blankthumb', ic('plus', 34)),
-    h('div.tmini', h('div.blankmini'), h('div.blankmini'), h('div.blankmini')),
     h('b', 'Blank presentation'), h('small', 'Empty white slide · add your own theme'));
 
   // ---------- templates page gallery (windowed infinite scroll) ----------
@@ -219,8 +219,8 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
   drop.addEventListener('drop', async (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer?.files[0]; if (f) { await openFile(f); onOpen(); } });
   drop.addEventListener('click', async () => { await openAnyFile(); onOpen(); });
 
-  const navBtn = (icon: string, label: string, view: 'home' | 'templates' | 'recent') =>
-    h('button.navlink', { title: label, 'aria-label': label, onclick: () => { showView(view === 'templates' ? 'templates' : 'home'); if (view === 'recent') document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' }); } }, ic(icon, 19), h('span', label));
+  const navBtn = (name: string, label: string, view: 'home' | 'templates' | 'recent') =>
+    h('button.navlink', { title: label, 'aria-label': label, onclick: () => { showView(view === 'templates' ? 'templates' : 'home'); if (view === 'recent') document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' }); } }, icon(name, 19), h('span', label));
   const header = h('header.topbar.homebar',
     h('a.brand', { href: '/', onclick: (e: Event) => { e.preventDefault(); showView('home'); } }, h('img', { src: '/logo.svg', alt: '', width: 30, height: 30 }), h('span', 'MeeSlide')),
     h('span.sp'), navBtn('layout', 'Templates', 'templates'), navBtn('sorter', 'Your decks', 'recent'), accountButton(), themeBtn());
@@ -230,7 +230,7 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
 
   const homeView = h('main.view', { id: 'view-home' },
     h('section.hero', h('div.heroin', h('div', h('span.eyebrow', '✨ Free, in your browser, on your phone too'), h('h1', 'Slides that move, glow and look like you.'), h('p', 'Animated illustrations, moving backgrounds, 22 transitions, a colour for every mood. Opens PowerPoint and Google Slides files, saves to your own Google Drive.'),
-      h('div.herobtns', h('button.btn.pri.big', { onclick: () => blank() }, ic('plus', 18), ' Blank presentation'), h('button.btn.big', { onclick: () => showView('templates') }, ic('layout', 18), ' Templates'), h('button.btn.big', { onclick: async () => { importDialog(); } }, ic('upload', 18), ' Import'), h('button.btn.big', { onclick: async () => { await openFromDriveUi(); onOpen(); } }, ic('cloud', 18), ' Google Drive')),
+      h('div.herobtns', h('button.btn.pri.big', { onclick: () => blank() }, ic('plus', 18), ' Blank presentation'), h('button.btn.big', { onclick: () => showView('templates') }, icon('layout', 18), ' Templates'), h('button.btn.big', { onclick: async () => { importDialog(); } }, ic('upload', 18), ' Import'), h('button.btn.big', { onclick: async () => { await openFromDriveUi(); onOpen(); } }, ic('cloud', 18), ' Google Drive')),
       h('div.herochips', ...['PowerPoint .pptx in and out', 'PDF · PNG · web page out', 'Offline after first load', 'No watermark'].map((t) => h('span', '✓ ' + t)))),
       h('div.heroart', h('div.floaty.a', '🚀'), h('div.floaty.b', '✨'), h('div.floaty.c', '💖'), h('div.mock', h('i'), h('i'), h('i'), h('b', 'Hello, world'))))),
     h('div.wrap', drop),

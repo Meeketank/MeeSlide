@@ -1,6 +1,7 @@
 // Writes a real .pptx that PowerPoint, Google Slides, Keynote and LibreOffice open. Text stays editable, shapes are
 // native shapes, tables are real tables and notes carry over. Things with no PowerPoint twin (illustrations,
 // blobs, filtered pictures) become pictures. Charts, sounds and videos stay what they are. Transitions and animations are written.
+import { fitScales } from '../render';
 import JSZip from 'jszip';
 import type { Deck, El, Paint, Para, Run, Shadow, ShapeKind, Slide, Theme } from '../model';
 import { MEDIA, mediaUrl } from '../model';
@@ -62,11 +63,11 @@ function bodyXml(e: El, t: Theme, ctx: Ctx, anchorDefault: 't' | 'm' | 'b'): str
   const pad = EMU(e.pad ?? (e.k === 'shape' ? 12 : 8)); const va = e.va ?? anchorDefault;
   const num = { n: 0 };
   const ps = (e.paras ?? [{ runs: [{ t: '' }] }]).map((p) => paraXml(p, e, t, ctx, num)).join('');
-  return `<p:txBody><a:bodyPr wrap="square" lIns="${pad}" tIns="${pad}" rIns="${pad}" bIns="${pad}" rtlCol="0"${e.tdir ? ` vert="${e.tdir === 'up' ? 'vert270' : 'vert'}"` : ''} anchor="${va === 'm' ? 'ctr' : va === 'b' ? 'b' : 't'}">${e.auto ? '<a:normAutofit/>' : '<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${ps}</p:txBody>`;
+  return `<p:txBody><a:bodyPr wrap="square" lIns="${pad}" tIns="${pad}" rIns="${pad}" bIns="${pad}" rtlCol="0"${e.tdir ? ` vert="${e.tdir === 'up' ? 'vert270' : 'vert'}"` : ''} anchor="${va === 'm' ? 'ctr' : va === 'b' ? 'b' : 't'}">${e.auto ? `<a:normAutofit${ctx.fit.has(e.id) ? ` fontScale="${Math.round(ctx.fit.get(e.id)! * 1000) * 100}"` : ''}/>` : '<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${ps}</p:txBody>`;
 }
 const xfrm = (e: El, extra = '') => `<a:xfrm${e.r ? ` rot="${Math.round(e.r * 60000)}"` : ''}${e.fx ? ' flipH="1"' : ''}${e.fy ? ' flipV="1"' : ''}${extra}><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></a:xfrm>`;
 
-interface Ctx { link: (u: string) => string; media: (data: Uint8Array, ext: string) => string; nextId: () => number; chart: (e: El) => Promise<string>; clip: (data: Uint8Array, mime: string, vid: boolean) => { link: string; embed: string } }
+interface Ctx { fit: Map<string, number>; link: (u: string) => string; media: (data: Uint8Array, ext: string) => string; nextId: () => number; chart: (e: El) => Promise<string>; clip: (data: Uint8Array, mime: string, vid: boolean) => { link: string; embed: string } }
 
 const bytesOfData = (d: string) => { const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(d); if (!m) return null; const bin = m[2] ? atob(m[3]!) : decodeURIComponent(m[3]!); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { mime: m[1] ?? '', bytes: u }; };
 const imgSize = (src: string) => new Promise<{ w: number; h: number }>((res) => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res({ w: 0, h: 0 }); i.src = src; });
@@ -169,6 +170,7 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
     const ctx: Ctx = {
       nextId: () => ++sid,
       link: (u) => { const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${X(u)}" TargetMode="External"/>`); return id; },
+      fit: await fitScales(s, deck),
       media: (data, ext) => { const name = `image${++mediaN}.${ext}`; zip.file('ppt/media/' + name, data); mediaExt.add(ext); const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/image" Target="../media/${name}"/>`); return id; },
       chart: async (e) => {
         const n = ++chartN; zip.file(`ppt/embeddings/chart${n}.xlsx`, await chartWorkbook(e.chart!)); const px = Math.max(11, Math.min(18, Math.min(e.w, e.h) / 22));

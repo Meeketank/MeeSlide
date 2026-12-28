@@ -124,3 +124,6 @@ export function caseText(t: string, how: Case): string {
   if (how === 'toggle') return [...t].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join('');
   return t.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 }
+
+/** Letter spacing is kept in em. Designs write it in pixels, and nothing real is as wide as 1em, so 1 and up means pixels. */
+export const emSpacing = (ls: number, size: number) => (ls >= 1 ? Math.round((ls / size) * 1000) / 1000 : ls);

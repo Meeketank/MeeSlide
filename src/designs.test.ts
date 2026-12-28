@@ -4,6 +4,7 @@ import { EXTRA_SLIDES } from './template-content';
 import { ILLUSTRATIONS } from './illustrations';
 import { SHAPE_LIST } from './shapes';
 import { THEMES } from './themes';
+import { axisLabel } from './designs';
 
 describe('flagship template designs', () => {
   it('56 flagship decks each with a named concept and detailed deep dives', () => {
@@ -77,5 +78,19 @@ describe('uniqueness over count', () => {
     }
     const covers = new Set(TEMPLATES.map((t) => conceptOf(t).cover));
     expect(covers.size).toBeGreaterThanOrEqual(22);
+  });
+});
+
+describe('sizes are in the units the slides use', () => {
+  it('letter spacing is in em and text sizes are in pixels', () => {
+    for (const t of TEMPLATES) for (const s of deckFromTemplate(t).slides) for (const e of s.els) {
+      expect(e.ls ?? 0, `${t.name}: ${e.name}`).toBeLessThan(0.6);
+      for (const p of e.paras ?? []) for (const r of p.runs) if (r.z) expect(r.z, `${t.name}: ${r.t}`).toBeGreaterThan(8);
+    }
+  }, 60000);
+  it('chart labels are whole words without the amount', () => {
+    expect(axisLabel('Mean time to detect: 38 minutes')).toBe('Mean time to');
+    expect(axisLabel('40% video')).toBe('video');
+    expect(axisLabel('$4.2M revenue in Q3')).toBe('revenue in');
   });
 });

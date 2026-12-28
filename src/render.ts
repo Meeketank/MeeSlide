@@ -85,12 +85,25 @@ export function buildText(e: El, t: Theme): HTMLElement {
 }
 export const textOf = (ps: Para[]) => ps.map((p) => p.runs.map((r) => r.t).join('')).join('\n');
 
-/** Shrinks text that does not fit its box (like PowerPoint's shrink on overflow). */
+/** Shrinks text that does not fit its box (like PowerPoint's shrink on overflow), and long words that would break in the middle. */
 export function fitText(wrap: HTMLElement, e: El) {
   const tx = wrap.querySelector<HTMLElement>('.tx'); if (!tx || !e.auto || e.tdir) return;
   const box = wrap.querySelector<HTMLElement>('.txbox'); if (!box) return;
-  let k = 1; tx.style.zoom = '1';
+  let k = 1; tx.style.zoom = '1'; tx.style.overflowWrap = 'normal';
+  const wide = () => tx.scrollWidth > tx.clientWidth ;
+  for (let i = 0; i < 14 && k > 0.4 && wide(); i++) { k *= 0.93; tx.style.zoom = String(k); }
+  tx.style.overflowWrap = '';
   for (let i = 0; i < 14 && tx.scrollHeight * k > box.clientHeight + 1 && k > 0.3; i++) { k *= 0.93; tx.style.zoom = String(k); }
+}
+
+/** How far each shrink-to-fit text box of a slide is scaled down, for files that have to state it. */
+export async function fitScales(s: Slide, deck: Deck): Promise<Map<string, number>> {
+  const host = document.createElement('div'), out = new Map<string, number>(); host.style.cssText = 'position:fixed;left:-99999px;top:0;pointer-events:none'; document.body.append(host);
+  try {
+    const root = renderSlide(s, deck, { still: true, fit: false }); host.append(root); void root.offsetHeight; if (document.fonts?.status === 'loading') await document.fonts.ready;
+    for (const e of s.els) if (e.k === 'text' && e.auto) { const n = root.querySelector<HTMLElement>(`[data-id="${e.id}"]`); if (!n) continue; fitText(n, e); const z = Number(n.querySelector<HTMLElement>('.tx')?.style.zoom || 1); if (z < 1) out.set(e.id, z); }
+  } finally { host.remove(); }
+  return out;
 }
 
 export function filterCss(f: ImageFilter | undefined) {
@@ -232,7 +245,10 @@ export function renderSlide(s: Slide, deck: Deck, o: RenderOpts = {}): HTMLEleme
   for (const e of s.els) layer.append(renderEl(e, deck, o.still));
   const idx = deck.slides.indexOf(s), ft = deck.foot;
   if (ft && (ft.num || ft.text) && !(ft.skipFirst && idx === 0)) { const f = document.createElement('div'); f.className = 'sl-foot'; const fs = Math.round(deck.h / 34); f.style.cssText = `position:absolute;left:${fs * 2}px;right:${fs * 2}px;bottom:${fs * 0.8}px;display:flex;justify-content:space-between;font:600 ${fs}px Inter Variable,sans-serif;color:${col('th:mute', t)};pointer-events:none;opacity:.85`; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = ft.text ?? ''; b.textContent = ft.num ? String(idx + 1) : ''; f.append(a, b); root.append(f); }
-  if (o.fit !== false) requestAnimationFrame(() => s.els.forEach((e) => { if (e.k === 'text' && e.auto) { const n = layer.querySelector<HTMLElement>(`[data-id="${e.id}"]`); if (n) fitText(n, e); } }));
+  if (o.fit !== false) {
+    const fit = () => s.els.forEach((e) => { if (e.k === 'text' && e.auto) { const n = layer.querySelector<HTMLElement>(`[data-id="${e.id}"]`); if (n) fitText(n, e); } });
+    requestAnimationFrame(() => { fit(); if (document.fonts?.status === 'loading') void document.fonts.ready.then(() => { if (root.isConnected) fit(); }); }); // measure again with the real font
+  }
   return root;
 }
 /** Re-renders just one element in place. */
@@ -244,9 +260,11 @@ export function refreshEl(root: HTMLElement, e: El, deck: Deck) {
 }
 
 /** A scaled-down, non-animated copy for thumbnails. */
+// A thumbnail's slide always fills its box, also when the page makes the box narrower or wider than asked.
+const thumbFit = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((es) => { for (const e of es) { const sl = e.target.firstElementChild as HTMLElement | null, w = e.contentRect.width; if (sl && w) sl.style.transform = `scale(${w / sl.offsetWidth})`; } });
 export function thumb(s: Slide, deck: Deck, width: number): HTMLElement {
   const k = width / deck.w, box = document.createElement('div'); box.className = 'thumb';
   box.style.width = width + 'px'; box.style.height = deck.h * k + 'px';
   const r = renderSlide(s, deck, { still: true }); r.style.transform = `scale(${k})`; r.style.transformOrigin = '0 0';
-  box.append(r); return box;
+  box.style.aspectRatio = `${deck.w} / ${deck.h}`; box.append(r); thumbFit?.observe(box); return box;
 }

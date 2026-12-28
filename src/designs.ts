@@ -4,7 +4,7 @@
 // Elements use theme tokens throughout, so recolouring a deck still works, and
 // everything is built from the shared El model so editor/presenter/PPTX export agree.
 import type { Deck, El, ShapeKind, Slide } from './model';
-import { newDeck, newEl, newSlide, para, paras, uid } from './model';
+import { emSpacing, newDeck, newEl, newSlide, para, paras, uid } from './model';
 import { KITS } from './looks';
 import { pickIllustration } from './layouts';
 import { EXTRA_SLIDES } from './template-content';
@@ -15,7 +15,7 @@ interface Ctx { hero: string; ills: string; i: number; n: number; cat: string; n
 
 const A = (i: number) => `th:a${(i % 5) + 1}`;
 const txt = (t: string, x: number, y: number, w: number, h: number, o: Partial<El> = {}): El =>
-  newEl('text', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), paras: paras(t), font: 'body', size: 30, color: 'th:text', va: 't', auto: true, ...o });
+  newEl('text', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), paras: paras(t), font: 'body', size: 30, color: 'th:text', va: 't', auto: true, ...o, ...(o.ls ? { ls: emSpacing(o.ls, o.size ?? 30) } : {}) });
 const ctr = (e: El): El => ({ ...e, paras: e.paras?.map((p) => ({ ...p, al: 'c' as const })) });
 const shp = (kind: ShapeKind, x: number, y: number, w: number, h: number, fill: El['fill'], o: Partial<El> = {}): El =>
   newEl('shape', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), shape: kind, fill, ...o });
@@ -25,7 +25,7 @@ const card = (x: number, y: number, w: number, h: number, o: Partial<El> = {}): 
   shp('round', x, y, w, h, 'th:card', { rad: 26, name: 'Card', shadow: { x: 0, y: 10, b: 28, c: '#00000026' }, ...o });
 const pill = (t: string, x: number, y: number, w: number, fill: string, o: Partial<El> = {}): El[] => [
   shp('pill', x, y, w, 40, fill, { name: 'Chip', ...o }),
-  ctr(txt(t.toUpperCase(), x + 8, y + 6, w - 16, 30, { size: 17, color: '#ffffff', ls: 2, name: 'Chip label', auto: false })),
+  ctr(txt(t.toUpperCase(), x + 8, y + 6, w - 16, 30, { size: 17, color: '#ffffff', ls: 2, name: 'Chip label' })),
 ];
 const head = (d: Deck, b: Blk, kicker: string, ctx?: Ctx, o: Partial<El> = {}): El[] => [
   txt(kicker.toUpperCase(), d.w * 0.07, d.h * 0.055, d.w * 0.7, 30, { size: 18, color: 'th:a1', ls: 4, name: 'Kicker', auto: false }),
@@ -41,9 +41,15 @@ const splitItem = (t: string): [string, string] => {
 const rich = (t: string, x: number, y: number, w: number, h: number, o: Partial<El> = {}, light = false): El => {
   const [label, detail] = splitItem(t);
   const paras = label
-    ? [para(label, {}, { b: true, c: light ? '#ffffff' : 'th:a1', z: 1.08 }), para(detail, {}, { c: light ? '#ffffff' : 'th:text' })]
+    ? [para(label, {}, { b: true, c: light ? '#ffffff' : 'th:a1', z: Math.round((o.size ?? 26) * 1.08) }), para(detail, {}, { c: light ? '#ffffff' : 'th:text' })]
     : [para(detail, {}, { c: light ? '#ffffff' : 'th:text' })];
   return newEl('text', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), paras, font: 'body', size: 26, color: light ? '#ffffff' : 'th:text', lh: 1.32, va: 'm', auto: true, name: 'Card text', ...o });
+};
+/** A short name for a chart's axis: the words before the colon, without a leading amount, cut between words. */
+export const axisLabel = (t: string) => {
+  const words = (splitItem(t)[0] || t).replace(/^[$€£₹]?\d[\d.,%xkKmM+]*(?=\s)\s*/, '').split(/\s+/);
+  let s = words[0] ?? ''; for (const w of words.slice(1)) { if ((s + ' ' + w).length > 12) break; s += ' ' + w; }
+  return s.replace(/[:,;]$/, '') || 'Item';
 };
 const num = (s: string) => { const m = /([\d.]+)/.exec(s.replace(/,/g, '')); return m ? parseFloat(m[1]!) : 0; };
 const seed = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -73,7 +79,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       ill(ctx.hero, W * 0.5 - 52, H * 0.82, 104, ctx, { mk: 'hero' })];
     case 'poster': return [
       shp('rect', 0, 0, W * 0.055, H, { g: ['th:a1', 'th:a3'], a: 180 }, { name: 'Spine' }),
-      txt((ctx.cat + ' · ' + ctx.name).toUpperCase(), W * 0.012, H * 0.06, 60, H * 0.88, { size: 19, color: '#ffffff', ls: 5, tdir: 'down', name: 'Spine label', auto: false }),
+      txt([ctx.cat + ' · ' + ctx.name, ctx.name, ctx.cat].find((q) => q.length <= 36)!.toUpperCase(), W * 0.012, H * 0.06, 60, H * 0.88, { size: 19, color: '#ffffff', ls: 5, tdir: 'down', name: 'Spine label', auto: false }),
       T(W * 0.1, H * 0.1, W * 0.62, H * 0.52, 118, { va: 'b', lh: 0.98 }),
       S(W * 0.1, H * 0.66, W * 0.5),
       shp('burst', W * 0.7, H * 0.1, 330, 330, { g: ['th:a3', 'th:a4'], a: 130 }, { op: 0.92, r: 12, name: 'Burst' }),
@@ -81,7 +87,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       ...pill('Start here', W * 0.1, H * 0.84, 190, 'th:a2')];
     case 'editorial': return [
       shp('rect', W * 0.07, H * 0.08, W * 0.86, 3, 'th:text', { name: 'Rule' }),
-      txt(ctx.cat.toUpperCase() + '  ·  ' + ctx.name.toUpperCase(), W * 0.07, H * 0.11, W * 0.7, 28, { size: 17, ls: 4, color: 'th:mute', name: 'Masthead', auto: false }),
+      txt(ctx.cat.toUpperCase() + '  ·  ' + ctx.name.toUpperCase(), W * 0.07, H * 0.11, W * 0.7, 28, { size: 17, ls: 4, color: 'th:mute', name: 'Masthead' }),
       T(W * 0.07, H * 0.2, W * 0.58, H * 0.42, 92, { va: 't', lh: 1.02 }),
       shp('rect', W * 0.07, H * 0.66, 120, 6, 'th:a1', { name: 'Rule' }),
       S(W * 0.07, H * 0.72, W * 0.5),
@@ -113,7 +119,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       ctr(txt('ADMIT ONE', W * 0.7, H * 0.62, W * 0.19, 34, { size: 22, ls: 4, color: 'th:a1', name: 'Stub', auto: false })),
       ctr(txt('★ ★ ★', W * 0.7, H * 0.7, W * 0.19, 34, { size: 24, color: 'th:a3', name: 'Stub', auto: false }))];
     case 'magazine': return [
-      txt(ctx.name.toUpperCase(), W * 0.06, H * 0.05, W * 0.88, 54, { font: font ?? 'head', size: 44, ls: 6, name: 'Masthead', auto: false }),
+      txt(ctx.name.toUpperCase(), W * 0.06, H * 0.05, W * 0.88, 54, { font: font ?? 'head', size: 44, ls: 6, name: 'Masthead' }),
       shp('rect', W * 0.06, H * 0.145, W * 0.88, 5, 'th:a1', { name: 'Rule' }),
       shp('round', W * 0.52, H * 0.2, W * 0.42, H * 0.68, { g: ['th:a2', 'th:a4'], a: 150 }, { rad: 18, name: 'Cover art' }),
       ill(ctx.hero, W * 0.615, H * 0.3, 270, ctx, { mk: 'hero' }),
@@ -139,7 +145,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
     case 'terminal': return [
       shp('round', W * 0.08, H * 0.1, W * 0.84, H * 0.8, '#0a0f0d', { rad: 20, stroke: { c: 'th:a1', w: 2 }, name: 'Window', shadow: { x: 0, y: 22, b: 50, c: '#00000055' } }),
       shp('ellipse', W * 0.11, H * 0.145, 18, 18, '#ff5f57', { name: 'Dot' }), shp('ellipse', W * 0.135, H * 0.145, 18, 18, '#febc2e', { name: 'Dot' }), shp('ellipse', W * 0.16, H * 0.145, 18, 18, '#28c840', { name: 'Dot' }),
-      txt('~/' + ctx.name.toLowerCase().replace(/\s+/g, '-') + ' — zsh', W * 0.2, H * 0.135, 500, 30, { font: 'Space Mono', size: 19, color: '#8fae9b', name: 'Window title', auto: false }),
+      txt('~/' + ctx.name.toLowerCase().replace(/\s+/g, '-') + ' — zsh', W * 0.2, H * 0.135, 500, 30, { font: 'Space Mono', size: 19, color: '#8fae9b', name: 'Window title' }),
       txt('$ ./present --deck', W * 0.13, H * 0.24, 600, 36, { font: 'Space Mono', size: 26, color: 'th:a1', name: 'Prompt', auto: false }),
       T(W * 0.13, H * 0.32, W * 0.62, H * 0.32, 76, { color: '#eafff2', va: 't' }),
       S(W * 0.13, H * 0.68, W * 0.55, { color: '#9fd8b4', font: 'Space Mono', size: 25 }),
@@ -148,7 +154,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
     case 'swiss': return [
       shp('rect', 0, 0, W * 0.34, H, 'th:a1', { name: 'Block' }),
       txt('01', W * 0.05, H * 0.08, 300, 130, { font: 'head', size: 104, color: '#ffffff', name: 'Index', auto: false }),
-      txt(ctx.cat.toUpperCase(), W * 0.05, H * 0.82, 320, 30, { size: 19, ls: 5, color: '#ffffff', name: 'Cat', auto: false }),
+      txt(ctx.cat.toUpperCase(), W * 0.05, H * 0.82, 320, 30, { size: 19, ls: 5, color: '#ffffff', name: 'Cat' }),
       T(W * 0.4, H * 0.16, W * 0.54, H * 0.4, 80, { va: 't', lh: 1.0 }),
       shp('rect', W * 0.4, H * 0.6, W * 0.54, 4, 'th:text', { name: 'Rule' }),
       S(W * 0.4, H * 0.66, W * 0.5),
@@ -203,12 +209,12 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       shp('ellipse', W * 0.5 - 150, H * 0.07, 300, 300, { g: ['th:a1', 'th:a3'], a: 140 }, { name: 'Avatar ring' }),
       ill(ctx.hero, W * 0.5 - 105, H * 0.115, 210, ctx, { mk: 'hero' }),
       ctr(T(W * 0.14, H * 0.5, W * 0.72, H * 0.24, 84)),
-      ctr(S(W * 0.24, H * 0.76, W * 0.52)),
-      ...pill(ctx.cat, W * 0.5 - 95, H * 0.88, 190, 'th:a2')];
+      ctr(S(W * 0.24, H * 0.745, W * 0.52)),
+      ...pill(ctx.cat, W * 0.5 - 95, H * 0.89, 190, 'th:a2')];
     case 'band': return [ // Google-Slides-style top band, title anchored low-left
       shp('rect', 0, 0, W, H * 0.3, { g: ['th:a1', 'th:a2'], a: 90 }, { name: 'Band' }),
       ill(ctx.hero, W * 0.8, H * 0.045, 150, ctx, { mk: 'hero' }),
-      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.1, 500, 30, { size: 19, ls: 5, color: '#ffffff', name: 'Cat', auto: false }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.1, 500, 30, { size: 19, ls: 5, color: '#ffffff', name: 'Cat' }),
       T(W * 0.07, H * 0.4, W * 0.78, H * 0.3, 92, { va: 't', lh: 1.0 }),
       shp('rect', W * 0.07, H * 0.74, 140, 8, 'th:a3', { name: 'Rule' }),
       S(W * 0.07, H * 0.79, W * 0.62)];
@@ -222,7 +228,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
     case 'frame': return [ // luxury double frame, centred serif
       shp('rect', W * 0.045, H * 0.06, W * 0.91, H * 0.88, null, { stroke: { c: 'th:a1', w: 3 }, name: 'Frame' }),
       shp('rect', W * 0.06, H * 0.085, W * 0.88, H * 0.83, null, { stroke: { c: 'th:a3', w: 1 }, name: 'Frame inner' }),
-      ctr(txt('✦  ' + ctx.cat.toUpperCase() + '  ✦', W * 0.2, H * 0.14, W * 0.6, 30, { size: 18, ls: 6, color: 'th:a1', name: 'Cat', auto: false })),
+      ctr(txt('✦  ' + ctx.cat.toUpperCase() + '  ✦', W * 0.2, H * 0.14, W * 0.6, 30, { size: 18, ls: 6, color: 'th:a1', name: 'Cat' })),
       ctr(T(W * 0.14, H * 0.26, W * 0.72, H * 0.3, 86)),
       shp('diamond', W * 0.5 - 14, H * 0.6, 28, 28, 'th:a3', { name: 'Diamond' }),
       ctr(S(W * 0.24, H * 0.67, W * 0.52)),
@@ -231,14 +237,14 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       shp('triangle', W * 0.42, 0, W * 0.58, H, { g: ['th:a1', 'th:a3'], a: 140 }, { r: 180, name: 'Diagonal' }),
       ill(ctx.hero, W * 0.72, H * 0.12, 210, ctx, { mk: 'hero' }),
       ...pill(ctx.cat, W * 0.07, H * 0.12, 180, 'th:a2'),
-      T(W * 0.07, H * 0.26, W * 0.56, H * 0.36, 86, { va: 't', lh: 1.0 }),
+      T(W * 0.07, H * 0.26, W * 0.42, H * 0.36, 86, { va: 't', lh: 1.0 }),
       S(W * 0.07, H * 0.66, W * 0.44)];
     case 'orb': return [ // giant gradient orb right, title left (Canva gradient style)
       shp('ellipse', W * 0.56, -H * 0.28, 680, 680, { g: ['th:a1', 'th:a3', 'th:a2'], a: 135 }, { op: 0.92, name: 'Orb' }),
       shp('ellipse', W * 0.63, -H * 0.18, 500, 500, null, { stroke: { c: '#ffffff', w: 2 }, op: 0.5, name: 'Orb ring' }),
       ill(ctx.hero, W * 0.7, H * 0.16, 230, ctx, { mk: 'hero' }),
-      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat', auto: false }),
-      T(W * 0.07, H * 0.24, W * 0.58, H * 0.38, 90, { va: 't', lh: 1.0 }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat' }),
+      T(W * 0.07, H * 0.24, W * 0.485, H * 0.38, 90, { va: 't', lh: 1.0 }),
       S(W * 0.07, H * 0.66, W * 0.48)];
     case 'grid': return [ // four-quadrant data grid cover
       ...[0, 1, 2, 3].map((i) => card(W * (0.62 + (i % 2) * 0.17), H * (0.12 + Math.floor(i / 2) * 0.38), W * 0.15, H * 0.33, { name: 'Quadrant' })),
@@ -251,7 +257,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
       S(W * 0.07, H * 0.66, W * 0.46)];
     case 'baseline': return [ // minimal: huge title sitting on a baseline rule
       ill(ctx.hero, W * 0.82, H * 0.1, 130, ctx, { mk: 'hero' }),
-      txt(ctx.cat.toUpperCase() + ' — ' + ctx.name.toUpperCase(), W * 0.07, H * 0.12, W * 0.7, 30, { size: 17, ls: 4, color: 'th:mute', name: 'Cat', auto: false }),
+      txt(ctx.cat.toUpperCase() + ' — ' + ctx.name.toUpperCase(), W * 0.07, H * 0.12, W * 0.7, 30, { size: 17, ls: 4, color: 'th:mute', name: 'Cat' }),
       T(W * 0.07, H * 0.34, W * 0.86, H * 0.34, 104, { va: 'b', lh: 0.98 }),
       shp('rect', W * 0.07, H * 0.72, W * 0.86, 5, 'th:a1', { name: 'Baseline' }),
       S(W * 0.07, H * 0.77, W * 0.64)];
@@ -268,7 +274,7 @@ function cover(d: Deck, b: Blk, c: Concept, ctx: Ctx): El[] {
     case 'bars': return [ // ascending bars graphic, growth story
       ...[0.32, 0.5, 0.68, 0.88].map((hh, i) => shp('round', W * (0.64 + i * 0.085), H * (0.92 - hh), W * 0.06, H * hh, { g: [A(i), A(i + 1)], a: 180 }, { rad: 14, name: 'Bar' })),
       ill(ctx.hero, W * 0.72, H * 0.06, 120, ctx, { mk: 'hero' }),
-      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat', auto: false }),
+      txt(ctx.cat.toUpperCase(), W * 0.07, H * 0.14, 460, 30, { size: 18, ls: 5, color: 'th:a1', name: 'Cat' }),
       T(W * 0.07, H * 0.24, W * 0.54, H * 0.36, 88, { va: 't', lh: 1.0 }),
       S(W * 0.07, H * 0.64, W * 0.46),
       shp('pill', W * 0.07, H * 0.84, 150, 10, 'th:a3', { name: 'Rule' })];
@@ -285,7 +291,7 @@ function scene(d: Deck, ctx: Ctx): El[] {
     const dots = Array.from({ length: 20 }, (_, i) => shp('ellipse', W * 0.88 + (i % 5) * 22, H * 0.08 + Math.floor(i / 5) * 22, 6, 6, 'th:a1', { op: 0.35, name: 'Scene dot' }));
     return [
       shp('rect', 0, 0, W, 10, { g: ['th:a1', 'th:a2'], a: 90 }, { name: 'Scene band' }),
-      shp('rect', W * 0.07, H * 0.9, W * 0.86, 2, 'th:text', { op: 0.25, name: 'Scene rule' }),
+      shp('rect', W * 0.07, H * 0.93, W * 0.86, 2, 'th:text', { op: 0.25, name: 'Scene rule' }),
       shp('ellipse', W * 0.8, -H * 0.42, 460, 460, null, { stroke: { c: 'th:a1', w: 2 }, op: 0.22, name: 'Scene ring' }),
       ...dots,
     ];
@@ -310,13 +316,13 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
   switch (kind) {
     case 'agenda': return [...head(d, b, kick, ctx),
       ...items.slice(0, 5).flatMap((t, i) => [
-        txt(String(i + 1).padStart(2, '0'), W * 0.07, H * (0.3 + i * 0.135), 90, 56, { font: 'head', size: 44, color: A(i), name: 'Row number', auto: false }),
+        txt(String(i + 1).padStart(2, '0'), W * 0.07, H * (0.3 + i * 0.135), 90, 56, { font: 'head', size: 44, color: A(i), name: 'Row number' }),
         txt(t, W * 0.16, H * (0.305 + i * 0.135), W * 0.62, 62, { size: t.length > 58 ? 27 : 33, va: 'm', name: 'Row' }),
         shp('rect', W * 0.07, H * (0.395 + i * 0.135), W * 0.86, 2, 'th:mute', { op: 0.3, name: 'Row rule' })])];
     case 'timeline': { const n = Math.min(items.length, 4);
       return [...head(d, b, kick, ctx),
         shp('pill', W * 0.08, H * 0.52, W * 0.84, 8, { g: ['th:a1', 'th:a3'], a: 90 }, { name: 'Track' }),
-        ...items.slice(0, n).flatMap((t, i) => { const x = W * (0.1 + i * (0.8 / Math.max(1, n - 1 || 1))) - (n === 1 ? -W * 0.3 : 0), up = i % 2 === 0;
+        ...items.slice(0, n).flatMap((t, i) => { const x = n === 1 ? W * 0.5 : W * (0.145 + i * (0.71 / (n - 1))), up = i % 2 === 0;
           return [shp('ellipse', x - 17, H * 0.52 - 13, 34, 34, A(i), { name: 'Node', stroke: { c: 'th:bg', w: 5 } }),
             card(x - 135, up ? H * 0.3 : H * 0.62, 270, H * 0.17, { name: 'Card' }),
             ctr(txt(t, x - 120, (up ? H * 0.3 : H * 0.62) + 10, 240, H * 0.145, { size: t.length > 48 ? 21 : 25, va: 'm', name: 'Card text' }))]; })]; }
@@ -328,7 +334,7 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
             txt(t, x + 8, H * 0.5, W * 0.86 / n - 30, H * 0.36, { size: t.length > 52 ? 23 : 28, name: 'Step text' })]; })]; }
     case 'chart-bar': case 'chart-line': case 'chart-area': case 'chart-donut': case 'chart-hbar': {
       const kindMap = { 'chart-bar': 'bar', 'chart-line': 'line', 'chart-area': 'area', 'chart-donut': 'donut', 'chart-hbar': 'hbar' } as const;
-      const labels = items.map((t) => t.replace(/^[\d.,$%x+kKmM]+\s*/, '').split(' ').slice(0, 2).join(' ') || 'Item').slice(0, 5);
+      const labels = items.map(axisLabel).slice(0, 5);
       while (labels.length < 4) labels.push(['Q1', 'Q2', 'Q3', 'Q4'][labels.length]!);
       return [...head(d, b, kick, ctx),
         card(W * 0.07, H * 0.29, W * 0.58, H * 0.62, { name: 'Panel' }),
@@ -339,20 +345,20 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
     case 'dashboard': return [...head(d, b, kick, ctx),
       ...items.slice(0, 3).flatMap((t, i) => { const m = /^(\S+)\s*(.*)$/.exec(t)!;
         return [card(W * (0.07 + i * 0.295), H * 0.29, W * 0.265, H * 0.26, { name: 'Kpi' }),
-          txt(m[1]!, W * (0.095 + i * 0.295), H * 0.32, W * 0.22, 74, { font: 'head', size: 58, color: A(i), name: 'Stat', auto: false }),
+          txt(m[1]!.replace(/:$/, ''), W * (0.095 + i * 0.295), H * 0.32, W * 0.22, 74, { font: 'head', size: 58, color: A(i), name: 'Stat' }),
           txt(m[2] || t, W * (0.095 + i * 0.295), H * 0.45, W * 0.22, 52, { size: 24, color: 'th:mute', name: 'Label' })]; }),
       card(W * 0.07, H * 0.6, W * 0.86, H * 0.32, { name: 'Panel' }),
       chartEl(d, 'area', ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], valsFrom(items), W * 0.1, H * 0.625, W * 0.8, H * 0.27)];
     case 'stats': return [...head(d, b, kick, ctx),
       ...items.slice(0, 3).flatMap((t, i) => { const m = /^(\S+)\s*(.*)$/.exec(t)!;
         return [shp('ellipse', W * (0.09 + i * 0.3), H * 0.32, 250, 250, { g: [A(i), A(i + 1)], a: 140 }, { op: 0.92, name: 'Orb' }),
-          ctr(txt(m[1]!, W * (0.09 + i * 0.3), H * 0.32 + 82, 250, 80, { font: 'head', size: 62, color: '#ffffff', name: 'Stat', auto: false })),
+          ctr(txt(m[1]!.replace(/:$/, ''), W * (0.09 + i * 0.3) + 14, H * 0.32 + 82, 222, 80, { font: 'head', size: 62, color: '#ffffff', va: 'm', name: 'Stat' })),
           ctr(txt(m[2] || '', W * (0.07 + i * 0.3), H * 0.72, W * 0.27, 60, { size: 27, color: 'th:mute', name: 'Label' }))]; })];
     case 'bignum': { const m = /^(\S+)\s*(.*)$/.exec(items[0]!)!;
       return [shp('ellipse', W * 0.58, -H * 0.3, 620, 620, { g: ['th:a1', 'th:a3'], a: 140 }, { op: 0.3, name: 'Glow' }),
         txt(kick.toUpperCase(), W * 0.07, H * 0.1, W * 0.7, 30, { size: 18, ls: 4, color: 'th:a1', name: 'Kicker', auto: false }),
         txt(b.title, W * 0.07, H * 0.16, W * 0.8, H * 0.18, { font: 'head', size: 54, name: 'Title' }),
-        txt(m[1]!, W * 0.07, H * 0.34, W * 0.7, H * 0.34, { font: 'head', size: 190, tgrad: ['th:a1', 'th:a3'], name: 'Stat', auto: false }),
+        txt(m[1]!.replace(/:$/, ''), W * 0.07, H * 0.34, W * 0.7, H * 0.34, { font: 'head', size: 190, tgrad: ['th:a1', 'th:a3'], name: 'Stat' }),
         txt([m[2], ...items.slice(1)].filter(Boolean).join('  ·  '), W * 0.07, H * 0.74, W * 0.8, 60, { size: 31, color: 'th:mute', name: 'Label' })]; }
     case 'pricing': { const tiers = items.length >= 3 ? items.slice(0, 3) : [...items, 'Pro — everything, priority help', 'Team — shared space, admin tools'].slice(0, 3);
       return [...head(d, b, kick, ctx),
@@ -405,19 +411,19 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
               txt(t, x + 34, H * (0.405 + i * 0.165), W * 0.265 - 68, H * 0.13, { size: t.length > 52 ? 21 : 25, va: 'm', name: 'Card text' })])]; })]; }
     case 'funnel': { const n = Math.min(items.length, 4);
       return [...head(d, b, kick, ctx),
-        ...items.slice(0, n).flatMap((t, i) => { const wdt = W * (0.72 - i * 0.13), x = W * 0.5 - wdt / 2;
+        ...items.slice(0, n).flatMap((t, i) => { const wdt = W * (0.72 - i * 0.1), x = W * 0.5 - wdt / 2;
           return [shp('trapezoid', x, H * (0.3 + i * 0.155), wdt, H * 0.13, { g: [A(i), A(i + 1)], a: 90 }, { name: 'Funnel stage', r: 180 }),
-            ctr(txt(t, x + 40, H * (0.3 + i * 0.155) + 10, wdt - 80, 68, { font: 'head', size: t.length > 48 ? 23 : 29, color: '#ffffff', va: 'm', name: 'Stage label' }))]; })]; }
+            ctr(txt(t, x + wdt * 0.16, H * (0.3 + i * 0.155) + 10, wdt * 0.68, 70, { font: 'head', size: t.length > 48 ? 23 : 29, color: '#ffffff', va: 'm', name: 'Stage label' }))]; })]; }
     case 'matrix': { const labels = ['Strengths', 'Weaknesses', 'Opportunities', 'Threats'];
       return [...head(d, b, kick, ctx),
         ...labels.flatMap((lb, i) => { const x = W * (0.07 + (i % 2) * 0.44), y = H * (0.29 + Math.floor(i / 2) * 0.33);
           return [shp('round', x, y, W * 0.42, H * 0.3, { g: [A(i), A(i + 1)], a: 140 }, { rad: 22, op: 0.18, name: 'Quadrant' }),
-            txt(lb.toUpperCase(), x + 26, y + 18, 320, 34, { font: 'head', size: 24, ls: 3, color: A(i), name: 'Quadrant label', auto: false }),
+            txt(lb.toUpperCase(), x + 26, y + 18, 320, 34, { font: 'head', size: 24, ls: 3, color: A(i), name: 'Quadrant label' }),
             txt(items[i] ?? items[i % items.length]!, x + 26, y + 58, W * 0.42 - 52, H * 0.21, { size: (items[i] ?? '').length > 58 ? 24 : 28, name: 'Quadrant text' })]; })]; }
     case 'roadmap': { const n = Math.min(items.length, 4);
       return [...head(d, b, kick, ctx),
         shp('arrowline', W * 0.08, H * 0.6, W * 0.84, 26, null, { stroke: { c: 'th:a1', w: 7 }, name: 'Road' }),
-        ...items.slice(0, n).flatMap((t, i) => { const x = W * (0.1 + i * (0.78 / Math.max(1, n - 1 || 1)));
+        ...items.slice(0, n).flatMap((t, i) => { const x = n === 1 ? W * 0.5 : W * (0.145 + i * (0.71 / (n - 1)));
           return [shp('pin', x - 26, H * 0.6 - 62, 52, 64, A(i), { name: 'Pin' }),
             card(x - 130, H * 0.3, 260, H * 0.2, { name: 'Card' }),
             ctr(txt(t, x - 114, H * 0.3 + 8, 228, H * 0.18, { size: t.length > 48 ? 21 : 25, va: 'm', name: 'Card text' })),
@@ -465,19 +471,19 @@ function inner(d: Deck, b: Blk, kind: string, ctx: Ctx): El[] {
     case 'swatches': return [...head(d, b, kick, ctx),
       ...items.slice(0, 4).flatMap((t, i) => { const x = W * (0.07 + i * 0.22);
         return [shp('round', x, H * 0.3, W * 0.19, H * 0.44, { g: [A(i), A(i + 1)], a: 150 }, { rad: 24, name: 'Swatch' }),
-          ctr(txt(t, x + 10, H * 0.78, W * 0.19 - 20, 60, { size: 26, name: 'Swatch label' }))]; })];
+          ctr(txt(t, x + 10, H * 0.78, W * 0.19 - 20, 104, { size: 26, name: 'Swatch label' }))]; })];
     case 'panels': { const n = Math.min(items.length, 3);
       return [...head(d, b, kick, ctx),
         ...items.slice(0, n).flatMap((t, i) => { const x = W * (0.05 + i * 0.315);
           return [shp('round', x, H * 0.3, W * 0.29, H * 0.6, { g: [A(i + 1), A(i + 3)], a: 145 }, { rad: 12, stroke: { c: 'th:text', w: 5 }, name: 'Panel' }),
             ill(pickIllustration(t, ctx.i + i), x + W * 0.065, H * 0.34, 170, ctx),
-            shp('bubble', x + 22, H * 0.62, W * 0.29 - 44, H * 0.2, '#ffffff', { name: 'Speech' }),
-            ctr(txt(t, x + 38, H * 0.635, W * 0.29 - 76, H * 0.16, { size: t.length > 52 ? 22 : 26, color: '#222222', va: 'm', name: 'Speech text' }))]; })]; }
+            shp('bubble', x + 22, H * 0.595, W * 0.29 - 44, H * 0.29, '#ffffff', { name: 'Speech' }),
+            ctr(txt(t, x + 38, H * 0.595 + 12, W * 0.29 - 76, H * 0.18, { size: t.length > 52 ? 22 : 26, color: '#222222', va: 'm', name: 'Speech text' }))]; })]; }
     case 'pyramid': { const n = Math.min(items.length, 4);
       return [...head(d, b, kick, ctx),
-        ...items.slice(0, n).flatMap((t, i) => { const wdt = W * (0.34 + i * 0.15);
+        ...items.slice(0, n).flatMap((t, i) => { const wdt = W * (0.42 + i * 0.12);
           return [shp('trapezoid', W * 0.5 - wdt / 2, H * (0.3 + i * 0.15), wdt, H * 0.135, { g: [A(i), A(i + 1)], a: 90 }, { name: 'Tier' }),
-            ctr(txt(t, W * 0.5 - wdt / 2 + 30, H * (0.3 + i * 0.15) + 8, wdt - 60, 68, { font: 'head', size: t.length > 48 ? 22 : 27, color: '#ffffff', va: 'm', name: 'Tier label' }))]; })]; }
+            ctr(txt(t, W * 0.5 - wdt * 0.34, H * (0.3 + i * 0.15) + 12, wdt * 0.68, 72, { font: 'head', size: t.length > 48 ? 22 : 27, color: '#ffffff', va: 'm', name: 'Tier label' }))]; })]; }
     case 'alert': return [...head(d, b, kick, ctx),
       shp('round', W * 0.07, H * 0.3, W * 0.86, H * 0.34, { g: ['th:a4', 'th:a3'], a: 130 }, { rad: 28, op: 0.22, name: 'Alert' }),
       shp('triangle', W * 0.11, H * 0.36, 90, 84, 'th:a4', { name: 'Warning' }),

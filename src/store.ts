@@ -1,6 +1,6 @@
 // Editor state: the open deck, selection, undo/redo and autosave to this browser (IndexedDB).
 import type { Deck, El, Slide } from './model';
-import { MEDIA, clone, uid } from './model';
+import { emSpacing, MEDIA, clone, uid } from './model';
 
 type Ev = 'change' | 'sel' | 'slide' | 'deck' | 'saved';
 const subs: Record<Ev, Set<() => void>> = { change: new Set(), sel: new Set(), slide: new Set(), deck: new Set(), saved: new Set() };
@@ -24,6 +24,10 @@ export const S = {
 let past: string[] = [], future: string[] = [], lastKey = '', lastAt = 0;
 const snap = () => JSON.stringify(S.deck);
 export function openDeck(d: Deck) {
+  for (const s of d.slides) for (const e of s.els) { // decks saved from templates that had spacing and heading sizes in the wrong unit
+    if (e.ls && e.ls >= 1) e.ls = emSpacing(e.ls, e.size ?? 32);
+    e.paras?.forEach((p) => p.runs.forEach((r) => { if (r.z && r.z < 2) r.z = Math.round(r.z * (e.size ?? 32)); }));
+  }
   S.deck = d; S.cur = 0; S.sel = []; past = []; future = []; S.dirty = false; lastKey = ''; prev = snap();
   emit('deck'); emit('slide'); emit('sel'); emit('change');
 }

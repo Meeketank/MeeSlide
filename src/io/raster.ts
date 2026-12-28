@@ -49,7 +49,7 @@ export async function slidesToCanvases(slides: Slide[], deck: Deck, scale = 1, t
   const out: HTMLCanvasElement[] = [];
   try {
     for (let i = 0; i < slides.length; i++) {
-      const root = renderSlide(slides[i]!, deck, { still: true, fit: false }); host.append(root);
+      const root = renderSlide(slides[i]!, deck, { still: true, fit: false }); host.append(root); void root.offsetHeight; if (document.fonts.status === 'loading') await document.fonts.ready;
       root.querySelectorAll<HTMLElement>('.el').forEach((n) => { const e = slides[i]!.els.find((x) => x.id === n.dataset.id); if (e) fitText(n, e); });
       if (transparent) root.querySelector<HTMLElement>('.sl-bg')?.remove();
       root.querySelectorAll('iframe').forEach((f) => f.remove());
@@ -74,7 +74,7 @@ export const canvasBlob = (c: HTMLCanvasElement, type = 'image/png', q = 0.92) =
 
 /** One element as a transparent PNG (used for PowerPoint shapes that have no native equivalent). */
 export async function elementPng(e: El, deck: Deck, scale = 2, pad = PAD): Promise<{ data: Uint8Array; w: number; h: number }> {
-  const tmp: Deck = { ...deck, w: Math.ceil(e.w + pad * 2), h: Math.ceil(e.h + pad * 2), slides: [] };
+  const tmp: Deck = { ...deck, w: Math.ceil(e.w + pad * 2), h: Math.ceil(e.h + pad * 2), slides: [], master: undefined, foot: undefined };
   const sl = newSlide({ els: [{ ...e, x: pad, y: pad, r: 0, op: e.op }], bg: { paint: null, fx: 'none' } });
   const [c] = await slidesToCanvases([sl], tmp, scale, true);
   const blob = await canvasBlob(c!);
