@@ -19,7 +19,14 @@ export const FONTS: { v: string; label: string }[] = [
   { v: 'body', label: 'Theme body' }, { v: 'head', label: 'Theme heading' },
   { v: 'Inter Variable', label: 'Inter' }, { v: 'Poppins', label: 'Poppins' }, { v: 'Outfit', label: 'Outfit' }, { v: 'Fredoka', label: 'Fredoka (bubbly)' }, { v: 'Space Grotesk', label: 'Space Grotesk' },
   { v: 'Syne', label: 'Syne (artsy)' }, { v: 'Bungee', label: 'Bungee (loud)' }, { v: 'Caveat', label: 'Caveat (handwritten)' }, { v: 'DM Serif Display', label: 'DM Serif' }, { v: 'Playfair Display', label: 'Playfair' },
-  { v: 'Space Mono', label: 'Space Mono' }, { v: 'Georgia', label: 'Georgia' }, { v: 'Arial', label: 'Arial' }, { v: 'Courier New', label: 'Courier New' }, { v: 'Impact', label: 'Impact' },
+  { v: 'Manrope', label: 'Manrope (corporate)' }, { v: 'Sora', label: 'Sora (tech)' }, { v: 'Plus Jakarta Sans', label: 'Jakarta (friendly pro)' }, { v: 'Libre Franklin', label: 'Libre Franklin (boardroom)' },
+  { v: 'Work Sans', label: 'Work Sans' }, { v: 'DM Sans', label: 'DM Sans' }, { v: 'Archivo', label: 'Archivo (swiss)' }, { v: 'Montserrat', label: 'Montserrat' }, { v: 'Raleway', label: 'Raleway (elegant)' },
+  { v: 'Jost', label: 'Jost (geometric)' }, { v: 'Lexend', label: 'Lexend (readable)' }, { v: 'Urbanist', label: 'Urbanist (saas)' }, { v: 'Nunito', label: 'Nunito (rounded)' }, { v: 'Quicksand', label: 'Quicksand (soft)' },
+  { v: 'Comfortaa', label: 'Comfortaa (rounded display)' }, { v: 'Fraunces', label: 'Fraunces (editorial serif)' }, { v: 'Lora', label: 'Lora (serif)' }, { v: 'Merriweather', label: 'Merriweather (academic)' },
+  { v: 'Crimson Pro', label: 'Crimson Pro (legal serif)' }, { v: 'Cinzel', label: 'Cinzel (luxury)' }, { v: 'Oswald', label: 'Oswald (condensed)' }, { v: 'Bebas Neue', label: 'Bebas Neue (poster)' },
+  { v: 'Anton', label: 'Anton (bold poster)' }, { v: 'IBM Plex Sans', label: 'IBM Plex (enterprise)' }, { v: 'JetBrains Mono', label: 'JetBrains Mono' }, { v: 'Space Mono', label: 'Space Mono' },
+  { v: 'Dancing Script', label: 'Dancing Script' }, { v: 'Pacifico', label: 'Pacifico (retro script)' }, { v: 'Permanent Marker', label: 'Permanent Marker' },
+  { v: 'Georgia', label: 'Georgia' }, { v: 'Arial', label: 'Arial' }, { v: 'Courier New', label: 'Courier New' }, { v: 'Impact', label: 'Impact' },
 ];
 export const TEXT_STYLES: { name: string; p: Partial<El> }[] = [
   { name: 'Plain', p: { tgrad: undefined, tstroke: null, tshadow: null } },

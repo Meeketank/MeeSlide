@@ -55,14 +55,18 @@ const warnDialog = (warnings: string[]) => { if (warnings.length) modal('Brought
 
 export async function openFile(f: File, into?: 'new' | 'add'): Promise<void> {
   const n = f.name.toLowerCase();
+  if (!f.size) { toast('That file is empty. Pick the original file and try again.', 'err'); return; }
+  if (f.size > 120 * 1024 * 1024) { toast('That file is over 120 MB, too large to open safely in the browser. Compress pictures or split the deck, then try again.', 'err'); return; }
   const buf = () => f.arrayBuffer();
   await busy(`Opening ${f.name}…`, async (say) => {
     let d: Deck | undefined; let warnings: string[] = [];
     if (n.endsWith('.meeslide')) d = await importMeeSlide(await buf());
-    else if (n.endsWith('.pptx') || n.endsWith('.ppsx') || n.endsWith('.potx')) { const r = await importPptx(await buf(), f.name); d = r.deck; warnings = r.warnings; }
+    else if (n.endsWith('.pptx') || n.endsWith('.ppsx') || n.endsWith('.potx')) { try { const r = await importPptx(await buf(), f.name); d = r.deck; warnings = r.warnings; } catch { throw new Error('That PowerPoint file could not be read — it may be corrupt, password-protected, or an old .ppt renamed to .pptx. Open it in PowerPoint or Google Slides, save a fresh .pptx copy, and try again.'); } }
     else if (n.endsWith('.ppt')) throw new Error('Old .ppt files are not supported. In PowerPoint or Google Slides choose Save As or Download as .pptx, then open that.');
+    else if (n.endsWith('.odp')) throw new Error('LibreOffice .odp files cannot be read directly. In LibreOffice choose File, Save As, PowerPoint (.pptx), then open that.');
+    else if (n.endsWith('.gslides')) throw new Error('That is a Google Slides shortcut, not the deck itself. In Google Slides choose File, Download, Microsoft PowerPoint (.pptx), then open that file here.');
     else if (n.endsWith('.key')) throw new Error('Keynote files cannot be read directly. In Keynote choose File, Export To, PowerPoint, then open the .pptx.');
-    else if (n.endsWith('.pdf')) d = await deckFromPdf(await buf(), f.name, (i, t) => say(`Reading page ${i} of ${t}…`));
+    else if (n.endsWith('.pdf')) { try { d = await deckFromPdf(await buf(), f.name, (i, t) => say(`Reading page ${i} of ${t}…`)); } catch { throw new Error('That PDF could not be read — it may be corrupt or password-protected. Remove the password or re-export it, then try again.'); } }
     else if (/\.(csv|tsv)$/.test(n)) d = deckFromCsv(await f.text(), f.name);
     else if (/\.(md|markdown|txt)$/.test(n)) d = deckFromText(await f.text(), f.name);
     else if (/\.json$/.test(n)) { const j = JSON.parse(await f.text()) as Deck; if (j.v !== 1 || !Array.isArray(j.slides)) throw new Error('That JSON is not a MeeSlide deck.'); d = j; }
@@ -76,7 +80,7 @@ export async function openFile(f: File, into?: 'new' | 'add'): Promise<void> {
 export function pickFiles(accept: string, multiple = false): Promise<File[]> {
   return new Promise((res) => { const i = h('input', { type: 'file', accept, multiple, hidden: true }); i.onchange = () => res([...(i.files ?? [])]); i.addEventListener('cancel', () => res([])); document.body.append(i); i.click(); setTimeout(() => i.remove(), 60_000); });
 }
-export async function openAnyFile() { const fs = await pickFiles('.meeslide,.pptx,.ppsx,.pdf,.csv,.tsv,.md,.txt,.json,image/*', true); if (!fs.length) return; if (fs.length > 1 && fs.every((f) => f.type.startsWith('image/'))) { await busy('Making slides from pictures…', async () => { openDeck(await deckFromImages(fs)); }); return; } await openFile(fs[0]!); }
+export async function openAnyFile() { const fs = await pickFiles('.meeslide,.pptx,.ppsx,.potx,.pdf,.csv,.tsv,.md,.markdown,.txt,.json,image/*', true); if (!fs.length) return; if (fs.length > 1 && fs.every((f) => f.type.startsWith('image/'))) { await busy('Making slides from pictures…', async () => { openDeck(await deckFromImages(fs)); }); return; } await openFile(fs[0]!); }
 
 export function importDialog() {
   const card = (icon: string, title: string, sub: string, f: () => void) => h('button.stc', { onclick: () => { close(); f(); } }, ic(icon, 22), h('b', title), h('small', sub));
