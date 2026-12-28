@@ -1,13 +1,12 @@
 // The start screen: home (hero, your decks, featured looks) and a dedicated
-// Templates page (full gallery). The gallery is windowed: cards mount in small
-// batches behind skeleton placeholders, thumbnails render through a
-// frame-budgeted queue only near the viewport and unload when far away, so
-// fast scrolling through hundreds of templates never mounts everything at once.
+// Templates page (full gallery). A card shows one ready-made picture (public/tpl),
+// so a phone can scroll through hundreds of them. A template without a picture yet
+// draws live slides instead, only near the screen, and drops them when far away.
 import { h, ic, toast } from './dom';
 import { icon } from './icons';
 import { deleteSaved, listDecks, loadDeck, openDeck } from './store';
 import { slideFromLayout } from './layouts';
-import { TEMPLATES, TPL_CATS, deckFromTemplate, conceptOf, type Tpl } from './templates';
+import { TEMPLATES, TPL_CATS, cardPicture, cardSlides, deckFromTemplate, conceptOf, type Tpl } from './templates';
 import { newDeck, uid } from './model';
 import { openMenu, rightClick } from './rightclick';
 import { thumb } from './render';
@@ -17,7 +16,6 @@ import { accountButton } from './account/ui';
 import { THEMES } from './themes';
 
 const BATCH = 24;          // cards mounted per infinite-scroll batch
-const MAX_MOUNTED = 144;   // hard cap on mounted cards; older batches unmount
 const DECK_CACHE = 36;     // generated decks kept for thumbnails
 
 export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpen: () => void): { show: () => void; hide: () => void; readonly shown: boolean } {
@@ -95,7 +93,9 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     const drawStrip = () => {
       d.theme = themeId; d.customTheme = null;
       themeName.textContent = 'Theme: ' + (THEMES.find((x) => x.id === themeId)?.name ?? themeId);
-      strip.replaceChildren(...d.slides.map((sl, k) => h('figure.tprevfig', thumb(sl, d, 300), h('figcaption', String(k + 1)))));
+      const figs = d.slides.map((_, k) => h('figure.tprevfig', h('div.tph'), h('figcaption', String(k + 1)))), theme = themeId;
+      strip.replaceChildren(...figs);
+      d.slides.forEach((sl, k) => queueRender(() => { if (figs[k]!.isConnected && theme === themeId) figs[k]!.firstElementChild!.replaceWith(thumb(sl, d, 300)); }));
     };
     const cycleTheme = (dir: number) => {
       const at = Math.max(0, THEMES.findIndex((x) => x.id === themeId));
@@ -125,10 +125,7 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
         queueRender(() => {
           if (gen !== galleryGen || !el.isConnected) return;
           const d = deckOf(t);
-          // mini strip varies per template so variants don't show identical inners
-          const seed = [...t.id].reduce((a, c) => a + c.charCodeAt(0), 0);
-          const picks = [1 + (seed % 3), 3 + (seed % 3), Math.max(1, d.slides.length - 2)];
-          const mini = h('div.tmini', ...[...new Set(picks)].slice(0, 3).map((k) => thumb(d.slides[Math.min(k, d.slides.length - 1)]!, d, 76)));
+          const mini = h('div.tmini', ...cardSlides(t, d.slides.length).map((k) => thumb(d.slides[k]!, d, 76)));
           el.replaceChildren(thumb(d.slides[0]!, d, 240), mini,
             h('b', t.name), h('small', `${t.cat} · ${d.slides.length} slides · ${t.family ?? conceptOf(t).label}`));
           el.classList.remove('skel');
@@ -142,11 +139,17 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     }
   }, { rootMargin: '600px 0px' });
 
+  /** The four parts of a card, all cut from its one picture. */
+  const picture = (t: Tpl, missing: () => void) => {
+    const part = (k: number) => h('img', { src: cardPicture(t), alt: '', loading: 'lazy', decoding: 'async', draggable: false, style: k < 0 ? {} : { width: '300%', left: `${-100 * k}%`, top: '-300%' }, onerror: k < 0 ? missing : undefined });
+    return [h('div.tpic', part(-1)), h('div.tmini', ...[0, 1, 2].map((k) => h('div.tpic', part(k))))];
+  };
   const makeCard = (t: Tpl): HTMLElement => {
-    const c = h('button.tcard.skel', { title: 'Preview ' + t.name, onclick: () => preview(t),
+    const c = h('button.tcard', { title: 'Preview ' + t.name, onclick: () => preview(t),
       oncontextmenu: (e: MouseEvent) => openMenu(e, [{ icon: 'grid', label: 'Preview every slide', f: () => preview(t) }, { icon: 'file', label: 'Use this design', f: () => open(deckFromTemplate(t)) }, { icon: 'grid', label: `Show only ${t.cat}`, f: () => { showView('templates'); showCat(t.cat); } }, { icon: 'reset', label: 'Show all designs', f: () => { showView('templates'); showCat('All'); } }]) },
-      h('div.tph'), h('div.tmini.tminiph'), h('b', t.name), h('small', t.cat));
-    cardTpl.set(c, t); io.observe(c); return c;
+      ...picture(t, () => { c.classList.add('skel'); c.replaceChildren(h('div.tph'), h('div.tmini.tminiph'), h('b', t.name), h('small', t.cat)); io.observe(c); }),
+      h('b', t.name), h('small', `${t.cat} · ${t.family ?? conceptOf(t).label}`));
+    cardTpl.set(c, t); return c;
   };
   // Blank card: pinned first everywhere.
   const blankCard = () => h('button.tcard.blankcard', { title: 'Start with a blank slide', onclick: () => blank() },
@@ -178,16 +181,6 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
       const slice = ordered.slice(mounted, mounted + BATCH);
       slice.forEach((t, i) => skels[i]?.replaceWith(makeCard(t)));
       mounted += slice.length;
-      // window cap: unmount oldest template cards (blank stays pinned)
-      const cards = gal.querySelectorAll('.tcard:not(.blankcard)');
-      if (cards.length > MAX_MOUNTED) {
-        const drop = cards.length - MAX_MOUNTED;
-        const spacer = h('div.tspacer');
-        spacer.style.height = `${Math.ceil(drop / 4) * 230}px`;
-        for (let i = 0; i < drop; i++) { io.unobserve(cards[i]!); cards[i]!.remove(); }
-        gal.prepend(spacer);
-        gal.querySelectorAll('.tspacer').forEach((s, i, all) => { if (i < all.length - 1) s.remove(); });
-      }
       loadingBatch = false; updateCount();
     }));
   };

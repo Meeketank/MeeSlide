@@ -266,5 +266,7 @@ export function thumb(s: Slide, deck: Deck, width: number): HTMLElement {
   const k = width / deck.w, box = document.createElement('div'); box.className = 'thumb';
   box.style.width = width + 'px'; box.style.height = deck.h * k + 'px';
   const r = renderSlide(s, deck, { still: true }); r.style.transform = `scale(${k})`; r.style.transformOrigin = '0 0';
+  // Shadows cannot be seen this small, and every one costs a phone memory: many at once made iPhones close the page.
+  if (width <= 400) r.querySelectorAll<HTMLElement>('[style*="drop-shadow"]').forEach((n) => { n.style.filter = /blur\([^)]*\)/.exec(n.style.filter)?.[0] ?? ''; });
   box.style.aspectRatio = `${deck.w} / ${deck.h}`; box.append(r); thumbFit?.observe(box); return box;
 }

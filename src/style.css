@@ -145,6 +145,8 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
 .ttools { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .tsearch { flex: 1 1 260px; max-width: 420px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; }
 .tsearch:focus { outline: 2px solid var(--acc); outline-offset: 1px; }
+.tpic { position: relative; width: 100%; aspect-ratio: 16/9; overflow: hidden; border-radius: 8px; background: var(--acc-soft); } .tpic img { position: absolute; left: 0; top: 0; width: 100%; }
+.tmini .tpic { flex: 1 1 0; min-width: 0; border-radius: 5px; }
 .tmini { display: flex; gap: 6px; margin-top: 6px; }
 .tmini .thumb { border-radius: 5px; overflow: hidden; box-shadow: var(--shadow); line-height: 0; }
 .tprevwrap { position: fixed; inset: 0; z-index: 90; background: rgba(10, 8, 24, .62); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 18px; }
@@ -181,7 +183,6 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
 .skelline.short { width: 55%; height: 12px; }
 .skelcard { pointer-events: none; }
 .tsentinel { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 26px 0 10px; color: var(--muted); font-size: 14px; }
-.tspacer { grid-column: 1 / -1; }
 .view[hidden] { display: none; }
 .view { animation: viewIn .18s ease; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

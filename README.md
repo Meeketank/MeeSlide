@@ -12,3 +12,5 @@ Limits: video export runs in real time and turns animations into fades. Sound an
     npx vitest run   # unit tests
 
 Contact: meeslide@meeket.in
+
+After adding or changing templates, run `scripts/template-pictures.mjs` to refresh the gallery pictures in `public/tpl` (how is written at the top of the file).

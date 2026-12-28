@@ -109,6 +109,11 @@ export const LOOKS: Look[] = (() => {
   });
 })();
 
+/** The three inside slides a gallery card shows. They vary, so lookalike templates do not show the same insides. */
+export const cardSlides = (t: Tpl, count: number) => { const seed = [...t.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 3; return [1 + seed, 3 + seed, count - 2 === 3 + seed ? 4 : count - 2]; };
+/** The ready-made picture of a card (cover on top, the three inside slides below), made by scripts/template-pictures.mjs. */
+export const cardPicture = (t: Tpl) => `/tpl/${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`;
+
 /** Builds a template deck from its flagship design concept: unique cover, purpose-built
  *  slide types, layered illustration scene, staggered entrances, theme-token colours. */
 export function deckFromTemplate(t: Tpl): Deck {
