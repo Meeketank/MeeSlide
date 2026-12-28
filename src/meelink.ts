@@ -6,7 +6,8 @@ import { modal } from './ui';
 import { driveCall } from './drive';
 import { addElement, readImage } from './actions';
 import { newEl, type El } from './model';
-import { S, commit } from './store';
+import { S, commit, openDeck } from './store';
+import { deckFromText } from './io/misc';
 import { MEE_APPS } from './apps';
 
 export interface Asset { id: string; name: string; app: string; src: string; at: string }
@@ -61,4 +62,32 @@ export function watchLinked() {
   let last = 0;
   const go = async () => { if (document.hidden || Date.now() - last < 8000 || !S.deck) return; last = Date.now(); for (const s of S.deck.slides) for (const e of s.els) if (e.mee) await refreshLinked(e, true); };
   addEventListener('focus', () => void go()); document.addEventListener('visibilitychange', () => void go());
+}
+
+// ---- MeeDoc to MeeSlide: the headings of a document become slides -------------------------------------------------------
+/** Headings become slides and paragraphs and list items become points. */
+export function outlineFromHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), out: string[] = []; let any = false;
+  for (const e of Array.from(doc.body.querySelectorAll('h1,h2,h3,p,li'))) {
+    const t = (e.textContent ?? '').replace(/\s+/g, ' ').trim(); if (!t) continue;
+    if (/^H[1-3]$/.test(e.tagName)) { out.push(`# ${t.slice(0, 90)}`); any = true; } else if (any || out.length) out.push(`- ${t.length > 160 ? t.slice(0, 157) + '...' : t}`); else out.push(`# ${t.slice(0, 90)}`);
+  }
+  return out.slice(0, 400).join('\n');
+}
+export function docsDialog() {
+  const list = h('div.mlgrid', h('p.note', 'Looking in your Google Drive…'));
+  const close = modal('Make slides from a MeeDoc', h('div', h('p.note', 'Pick a document you wrote in MeeDoc. Each heading becomes a slide and the lines under it become its points.'), list), { wide: true });
+  (async () => {
+    const q = encodeURIComponent("appProperties has { key='app' and value='meedoc' } and not appProperties has { key='kind' and value='preview' } and trashed=false");
+    const j = await (await driveCall(`${API}/files?q=${q}&orderBy=modifiedTime desc&pageSize=60&fields=files(id,name,modifiedTime)`)).json() as { files: { id: string; name: string; modifiedTime: string }[] };
+    list.replaceChildren(...(j.files.length ? j.files.map((f) => h('button.mlcard', { type: 'button', onclick: async () => {
+      close();
+      try {
+        const doc = JSON.parse(await (await driveCall(`${API}/files/${f.id}?alt=media`)).text()) as { title?: string; html?: string };
+        const text = outlineFromHtml(String(doc.html ?? '')); if (!text) throw new Error('That document is empty.');
+        openDeck(deckFromText(text, (doc.title || f.name).replace(/\.meedoc$/i, '')));
+        toast('Made slides from ' + (doc.title || f.name) + '.');
+      } catch (e) { toast((e as Error).message, 'err'); }
+    } }, h('b', f.name.replace(/\.meedoc$/i, '')), h('small', new Date(f.modifiedTime).toLocaleDateString()))) : [h('p.note', 'No MeeDoc documents in your Drive yet. In MeeDoc, turn on Save to Drive first.')]));
+  })().catch((e: Error) => list.replaceChildren(h('p.note', e.message)));
 }

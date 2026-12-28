@@ -113,6 +113,7 @@ export function importDialog() {
     card('image', 'Pictures', 'One slide per picture, a quick photo dump', async () => { const f = await pickFiles('image/*', true); if (f.length) await busy('Making slides…', async () => { const d = await deckFromImages(f, S.deck ? { w: S.deck.w, h: S.deck.h } : undefined); if (S.deck) { S.deck.slides.push(...d.slides); S.cur = S.deck.slides.length - d.slides.length; commit(); } else openDeck(d); }); }),
     card('note', 'Outline or Markdown', 'Headings become slides, lists become points', async () => { const f = await pickFiles('.md,.txt,.markdown'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
     card('table', 'Spreadsheet (CSV)', 'A chart slide and a table slide from your data', async () => { const f = await pickFiles('.csv,.tsv'); if (f[0]) await openFile(f[0], S.deck ? 'add' : 'new'); }),
+    card('note', 'A MeeDoc from your Drive', 'Headings of a document you wrote in MeeDoc become slides', () => void import('./meelink').then((m) => m.docsDialog())),
     card('cloud', 'Google Drive', 'Open a .meeslide you saved from MeeSlide', () => void openFromDriveUi()),
     card('file', 'MeeSlide file', 'A .meeslide or .json made by MeeSlide', async () => { const f = await pickFiles('.meeslide,.json'); if (f[0]) await openFile(f[0]); })), { wide: true });
 }
