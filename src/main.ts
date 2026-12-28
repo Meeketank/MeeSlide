@@ -68,6 +68,7 @@ home.show();
 // any file opened while the start screen is showing (Import, Drive, drop) takes you into the editor
 on('deck', () => { if (home.shown) enter(); });
 startSync();
+void import('./meelink').then((m) => m.watchLinked());
 startAnalytics();
 
 // splash

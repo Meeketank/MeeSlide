@@ -36,6 +36,7 @@ async function call(url: string, init: RequestInit = {}, retry = true): Promise<
   if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: { message?: string } }; throw new Error(j.error?.message || `Google Drive said no (error ${r.status}).`); }
   return r;
 }
+export const driveCall = (url: string, init: RequestInit = {}) => call(url, init);
 export interface DriveFile { id: string; name: string; modifiedTime: string; size?: string }
 export async function listDrive(): Promise<DriveFile[]> {
   const q = encodeURIComponent("appProperties has { key='app' and value='meeslide' } and trashed=false");

@@ -211,3 +211,14 @@ section.wrap { padding-top: 36px; padding-bottom: 6px; } section.wrap h2 { font:
 }
 @media (prefers-reduced-motion: reduce) { .shimmer::after, .view { animation: none; } .tcard { transition: none; } }
 @media (max-width: 640px) { .tprevwrap { padding: 10px; } .tprevbox { padding: 16px; } .tprevfoot .btn.big { width: 100%; justify-content: center; } .tprevthemes { width: 100%; justify-content: center; } }
+
+/* From MeeBuilds: pictures made in the other applications */
+.mlchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.mlchips .chip{border:1px solid var(--line,#d8dce3);background:transparent;color:inherit;border-radius:99px;padding:5px 12px;cursor:pointer;font:inherit;font-size:13px}
+.mlchips .chip.on{background:var(--accent,#c2410c);border-color:transparent;color:#fff}
+.mlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:56vh;overflow:auto}
+.mlcard{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--line,#d8dce3);border-radius:10px;padding:8px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.mlcard:hover{border-color:var(--accent,#c2410c)}
+.mlimg{aspect-ratio:4/3;display:grid;place-items:center;background:repeating-conic-gradient(#8881 0 25%,transparent 0 50%) 0 0/16px 16px;border-radius:6px;overflow:hidden}
+.mlimg img{max-width:100%;max-height:100%;object-fit:contain}
+.mlcard b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mlcard small{opacity:.65}

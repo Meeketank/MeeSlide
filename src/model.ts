@@ -48,6 +48,7 @@ export interface El {
   chart?: Chart;
   url?: string;                // link, or embed address
   vid?: boolean; poster?: string; play?: { auto?: boolean; loop?: boolean; all?: boolean; hide?: boolean; vol?: number }; // k 'media': a video or sound file in src
+  mee?: { app: string; src: string; at: string }; // a picture made in another MeeBuilds Application: where to send "Edit"
   mk?: string;                 // morph key: elements with the same key on two slides glide between them
 }
 export type ImageFilter = { br?: number; co?: number; sa?: number; bl?: number; gr?: number; hu?: number; se?: number; inv?: number };

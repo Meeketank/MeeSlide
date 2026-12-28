@@ -12,6 +12,7 @@ import { thumb } from './render';
 import { startShow, type ShowOpts } from './show';
 import { openSpeaker } from './speaker';
 import { versionsDialog, watchVersions } from './versions';
+import { meeAppName, refreshLinked, sourceUrl } from './meelink';
 import { closePops, modal, popAt, popover } from './ui';
 import { menu, menuBox, type Item } from './ribbonkit';
 import { elementPng } from './io/raster';
@@ -137,6 +138,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
       ...((el.k === 'text' || el.k === 'shape') && !el.lock ? [{ icon: 'textbox', label: 'Edit text', sub: 'Enter', f: () => cv.startEdit(el.id) }] : []),
       ...(el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []), ...(el.k === 'chart' ? [{ icon: 'chart', label: 'Edit the chart…', f: () => chartEditor(el) }, { icon: 'chart', label: 'Other chart designs…', f: () => chartGallery(el) }] : []),
       ...(el.k === 'image' ? [{ icon: 'picture', label: 'Change picture…', f: swapPicture }] : []),
+      ...(el.k === 'image' && el.mee ? [{ icon: 'link', label: `Edit in ${meeAppName(el.mee.app)}`, f: () => { window.open(sourceUrl(el.mee!.app, el.mee!.src), '_blank', 'noopener'); toast('Opened. Save there and this picture updates when you come back.'); } }, { icon: 'cloud', label: `Update from ${meeAppName(el.mee.app)}`, f: () => void refreshLinked(el) }] : []),
       ...(el.k !== 'media' && el.k !== 'embed' ? [{ icon: 'picture', label: 'Save as picture', f: () => void savePicture(el) }] : []),
     ];
     popAt(x, y, menuBox(el ? [
