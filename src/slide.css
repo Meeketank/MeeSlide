@@ -21,6 +21,9 @@
 .tbl th { font-weight: 700; }
 .embed { background: #0006; display: grid; place-items: center; overflow: hidden; }
 .embed iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.media.snd { background: none; } .media video, .media img { width: 100%; height: 100%; object-fit: cover; display: block; grid-area: 1 / 1; } .media .mbadge { grid-area: 1 / 1; z-index: 1; width: min(96px, 60%); max-height: 100%; fill: #fff; stroke: #fff; stroke-width: 2.4; stroke-linejoin: round; } .media.snd .mbadge { width: 100%; height: 100%; } .media .mbadge circle { fill: #0d1020b8; stroke: #ffffffb0; stroke-width: 1.5; } .media.snd .mbadge path { fill: none; }
+.show .media { cursor: pointer; } .show .media.playing.vid .mbadge { opacity: 0; } .show .media.playing.snd .mbadge circle { fill: #6d4aff; } .show [data-hideplay] { visibility: hidden; }
+.show .reclight { position: absolute; left: 14px; top: 12px; z-index: 12; background: #c62828; color: #fff; border-radius: 999px; padding: 5px 14px; font: 600 14px 'Inter Variable', system-ui; }
 .embedph { display: grid; justify-items: center; gap: 8px; color: #fff; font: 600 20px system-ui; text-align: center; padding: 20px; }
 .embedph b { font-size: 54px; }
 .still *, .still *::before, .still *::after { animation: none !important; }
@@ -89,7 +92,7 @@
 .show .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #000; }
 .show .stage .sl { position: absolute; left: 0; top: 0; }
 .show .stage.persp { perspective: 2200px; overflow: visible; }
-.show .ink { position: absolute; left: 0; top: 0; z-index: 5; touch-action: none; }
+.show .ink { position: absolute; left: 0; top: 0; z-index: 5; touch-action: none; pointer-events: none; }
 .show.pen .ink { cursor: crosshair; }
 .show.laser { cursor: none; }
 .show .dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: radial-gradient(#ff2d55 20%, #ff2d5500 70%); box-shadow: 0 0 22px 8px #ff2d5588; pointer-events: none; z-index: 9; display: none; }

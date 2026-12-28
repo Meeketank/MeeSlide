@@ -1,12 +1,13 @@
 // Writes a real .pptx that PowerPoint, Google Slides, Keynote and LibreOffice open. Text stays editable, shapes are
-// native shapes, tables are real tables and notes carry over. Things with no PowerPoint twin (illustrations, charts,
-// blobs, filtered pictures) become pictures. Transitions and animations are written.
+// native shapes, tables are real tables and notes carry over. Things with no PowerPoint twin (illustrations,
+// blobs, filtered pictures) become pictures. Charts, sounds and videos stay what they are. Transitions and animations are written.
 import JSZip from 'jszip';
 import type { Deck, El, Paint, Para, Run, Shadow, ShapeKind, Slide, Theme } from '../model';
 import { MEDIA, mediaUrl } from '../model';
 import { col, themeOf } from '../themes';
 import { elementPng, PAD } from './raster';
 import { timingXml } from './pptx-anim';
+import { chartWorkbook, chartXml } from './pptx-chart';
 
 const X = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const EMU = (px: number) => Math.round(px * 9525);
@@ -65,7 +66,7 @@ function bodyXml(e: El, t: Theme, ctx: Ctx, anchorDefault: 't' | 'm' | 'b'): str
 }
 const xfrm = (e: El, extra = '') => `<a:xfrm${e.r ? ` rot="${Math.round(e.r * 60000)}"` : ''}${e.fx ? ' flipH="1"' : ''}${e.fy ? ' flipV="1"' : ''}${extra}><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></a:xfrm>`;
 
-interface Ctx { link: (u: string) => string; media: (data: Uint8Array, ext: string) => string; nextId: () => number }
+interface Ctx { link: (u: string) => string; media: (data: Uint8Array, ext: string) => string; nextId: () => number; chart: (e: El) => Promise<string>; clip: (data: Uint8Array, mime: string, vid: boolean) => { link: string; embed: string } }
 
 const bytesOfData = (d: string) => { const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(d); if (!m) return null; const bin = m[2] ? atob(m[3]!) : decodeURIComponent(m[3]!); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { mime: m[1] ?? '', bytes: u }; };
 const imgSize = (src: string) => new Promise<{ w: number; h: number }>((res) => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res({ w: 0, h: 0 }); i.src = src; });
@@ -116,6 +117,15 @@ async function elXml(e: El, deck: Deck, t: Theme, ctx: Ctx): Promise<string> {
     const rows = tb.rows.map((row, ri) => { const head = tb.hdr && ri === 0; return `<a:tr h="${EMU(rh)}">${row.map((cell) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US" sz="${Math.round(tb.size * 75)}"${head ? ' b="1"' : ''} dirty="0">${solid(head ? tb.hf : tb.bf, t)}<a:latin typeface="${X(fontName(tb.font ?? e.font, t))}"/></a:rPr><a:t>${X(cell)}</a:t></a:r></a:p></a:txBody><a:tcPr anchor="ctr">${ln('lnL')}${ln('lnR')}${ln('lnT')}${ln('lnB')}${head ? solid(tb.hc, t) : tb.band && ri % 2 === 0 ? solid(tb.bc, t) : '<a:noFill/>'}</a:tcPr></a:tc>`).join('')}</a:tr>`; }).join('');
     return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${name}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${tb.hdr ? 1 : 0}" bandRow="${tb.band ? 1 : 0}"/><a:tblGrid>${ws.map((w) => `<a:gridCol w="${EMU(e.w * w)}"/>`).join('')}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
   }
+  if (e.k === 'chart' && e.chart?.labels.length && e.chart.series.length) {
+    const rid = await ctx.chart(e);
+    return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${name}" descr="${X(e.alt ?? '')}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+  }
+  if (e.k === 'media') {
+    const d = bytesOfData(mediaUrl(e.src)); if (!d) return ''; const c = ctx.clip(d.bytes, d.mime.split(';')[0]!, !!e.vid);
+    const pd = e.poster ? bytesOfData(mediaUrl(e.poster)) : null, pic = pd ? ctx.media(pd.bytes, 'jpg') : ctx.media((await elementPng(e, deck, 2, 0)).data, 'png');
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}"><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:${e.vid ? 'video' : 'audio'}File r:link="${c.link}"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" r:embed="${c.embed}"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="${pic}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(e)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+  }
   if (e.k === 'embed') {
     const tx: El = { ...e, k: 'text', paras: [{ runs: [{ t: '▶ ' + (e.url ?? 'Web page') }] }], size: 24, color: 'th:a1', fill: 'th:card', rad: 16, va: 'm', url: e.url };
     return elXml(tx, deck, t, ctx);
@@ -151,7 +161,8 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
     zip.file('ppt/notesMasters/notesMaster1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notesMaster ${NSA}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="1143000"/><a:ext cx="5486400" cy="3086100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="3"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`);
     zip.file('ppt/notesMasters/_rels/notesMaster1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/theme" Target="../theme/theme2.xml"/></Relationships>`);
   }
-  let mediaN = 0; const mediaExt = new Set<string>();
+  let mediaN = 0, chartN = 0; const mediaExt = new Set<string>(), clipExt = new Map<string, string>();
+  const CLIP: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'weba' };
   const slideRefs: string[] = [];
   for (let i = 0; i < slides.length; i++) {
     const s = slides[i]!; let rid = 1; const rels: string[] = [`<Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`]; let sid = 1;
@@ -159,6 +170,16 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
       nextId: () => ++sid,
       link: (u) => { const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${X(u)}" TargetMode="External"/>`); return id; },
       media: (data, ext) => { const name = `image${++mediaN}.${ext}`; zip.file('ppt/media/' + name, data); mediaExt.add(ext); const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/image" Target="../media/${name}"/>`); return id; },
+      chart: async (e) => {
+        const n = ++chartN; zip.file(`ppt/embeddings/chart${n}.xlsx`, await chartWorkbook(e.chart!)); const px = Math.max(11, Math.min(18, Math.min(e.w, e.h) / 22));
+        zip.file(`ppt/charts/chart${n}.xml`, chartXml(e.chart!, (c) => cssRgba(col(c, t)).hex, cssRgba(col('th:text', t)).hex, fontName(e.font, t), 'rId1', px));
+        zip.file(`ppt/charts/_rels/chart${n}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/package" Target="../embeddings/chart${n}.xlsx"/></Relationships>`);
+        const id = 'rId' + ++rid; rels.push(`<Relationship Id="${id}" Type="${REL}/chart" Target="../charts/chart${n}.xml"/>`); return id;
+      },
+      clip: (data, mime, vid) => {
+        const ext = CLIP[mime] ?? (vid ? 'mp4' : 'mp3'), name = `clip${++mediaN}.${ext}`; zip.file('ppt/media/' + name, data); clipExt.set(ext, mime); const link = 'rId' + ++rid, embed = 'rId' + ++rid;
+        rels.push(`<Relationship Id="${link}" Type="${REL}/${vid ? 'video' : 'audio'}" Target="../media/${name}"/>`, `<Relationship Id="${embed}" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="../media/${name}"/>`); return { link, embed };
+      },
     };
     let body = '';
     const spids = new Map<string, number>();
@@ -170,7 +191,7 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
       const d = bytesOfData(mediaUrl(s.bg.img)); if (d) { const rid2 = ctx.media(d.bytes, d.mime.includes('png') ? 'png' : 'jpg'); body = `<p:pic><p:nvPicPr><p:cNvPr id="${ctx.nextId()}" name="Background"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid2}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${W}" cy="${H}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>` + body; }
     }
     bg = bgOf(bgPaint ?? '#ffffff');
-    const tr = s.tr; const trx = tr.fx !== 'none' ? `<p:transition spd="${tr.dur < 450 ? 'fast' : tr.dur > 900 ? 'slow' : 'med'}"${tr.auto ? ` advTm="${tr.auto * 1000}"` : ''}>${(TR[tr.fx] ?? '<p:fade/>').replace('DIR', tr.dir ?? 'l')}</p:transition>` : '';
+    const tr = s.tr, adv = s.rec && !deck.norec ? s.rec.dur : tr.auto ? tr.auto * 1000 : 0; const trx = tr.fx !== 'none' || adv ? `<p:transition spd="${tr.dur < 450 ? 'fast' : tr.dur > 900 ? 'slow' : 'med'}"${adv ? ` advTm="${adv}"` : ''}>${(tr.fx === 'none' ? '' : TR[tr.fx] ?? '<p:fade/>').replace('DIR', tr.dir ?? 'l')}</p:transition>` : '';
     if (withNotes[i]) {
       rels.push(`<Relationship Id="rId${++rid}" Type="${REL}/notesSlide" Target="../notesSlides/notesSlide${i + 1}.xml"/>`);
       zip.file(`ppt/notesSlides/notesSlide${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes ${NSA}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${s.notes.split('\n').map((l) => `<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${X(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`);
@@ -186,9 +207,12 @@ export async function exportPptx(deck: Deck, onProgress?: (i: number) => void): 
   zip.file('ppt/presentation.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation ${NSA} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>${anyNotes ? `<p:notesMasterIdLst><p:notesMasterId r:id="rId${nmId}"/></p:notesMasterIdLst>` : ''}<p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${W}" cy="${H}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`);
   types.push('<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>', '<Default Extension="xml" ContentType="application/xml"/>');
   for (const ext of mediaExt) types.push(`<Default Extension="${ext}" ContentType="image/${ext === 'jpg' ? 'jpeg' : ext}"/>`);
+  for (const [ext, mime] of clipExt) types.push(`<Default Extension="${ext}" ContentType="${mime}"/>`);
+  if (chartN) types.push('<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>');
   const ov = (p: string, ct: string) => `<Override PartName="${p}" ContentType="application/vnd.openxmlformats-officedocument.${ct}+xml"/>`;
   types.push(ov('/ppt/presentation.xml', 'presentationml.presentation.main'), ov('/ppt/slideMasters/slideMaster1.xml', 'presentationml.slideMaster'), ov('/ppt/slideLayouts/slideLayout1.xml', 'presentationml.slideLayout'), ov('/ppt/theme/theme1.xml', 'theme'), ov('/ppt/theme/theme2.xml', 'theme'),
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>', ov('/docProps/app.xml', 'extended-properties'));
+  for (let i = 1; i <= chartN; i++) types.push(ov(`/ppt/charts/chart${i}.xml`, 'drawingml.chart'));
   if (anyNotes) types.push(ov('/ppt/notesMasters/notesMaster1.xml', 'presentationml.notesMaster'));
   slides.forEach((_, i) => { types.push(ov(`/ppt/slides/slide${i + 1}.xml`, 'presentationml.slide')); if (withNotes[i]) types.push(ov(`/ppt/notesSlides/notesSlide${i + 1}.xml`, 'presentationml.notesSlide')); });
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${types.join('')}</Types>`);

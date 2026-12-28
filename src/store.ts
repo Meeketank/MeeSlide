@@ -53,6 +53,8 @@ let prev = '';
 export function baseline() { prev = snap(); }
 export function undo() { const p = past.pop(); if (p === undefined) return false; future.push(snap()); restore(p); return true; }
 export function redo() { const f = future.pop(); if (f === undefined) return false; past.push(snap()); restore(f); return true; }
+/** Swaps in another version of this deck as one step that can be undone. */
+export async function replaceDeck(d: Deck) { await loadMedia(d); past.push(prev); future = []; restore(JSON.stringify({ ...d, id: S.deck.id, drive: S.deck.drive, modified: Date.now() })); }
 export const canUndo = () => past.length > 0;
 export const canRedo = () => future.length > 0;
 function restore(js: string) {
@@ -102,12 +104,14 @@ const tx = async <T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectSt
 
 export interface Saved { id: string; title: string; modified: number; deck: Deck }
 export const listDecks = async (): Promise<Saved[]> => { try { const all = await tx<Saved[]>('decks', 'readonly', (s) => s.getAll() as IDBRequest<Saved[]>); return all.sort((a, b) => b.modified - a.modified); } catch { return []; } };
+async function loadMedia(d: Deck) {
+  const ids = new Set<string>(); JSON.stringify(d, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) ids.add(v.slice(2)); return v; });
+  await Promise.all([...ids].map(async (m) => { if (!MEDIA.has(m)) { const v = await tx<string | undefined>('media', 'readonly', (s) => s.get(m) as IDBRequest<string | undefined>); if (v) MEDIA.set(m, v); } }));
+}
 export const loadDeck = async (id: string): Promise<Deck | null> => {
   try {
     const r = await tx<Saved | undefined>('decks', 'readonly', (s) => s.get(id) as IDBRequest<Saved | undefined>); if (!r) return null;
-    const ids = new Set<string>(); const scan = (d: Deck) => JSON.stringify(d, (_, v) => { if (typeof v === 'string' && v.startsWith('m:')) ids.add(v.slice(2)); return v; }); scan(r.deck);
-    await Promise.all([...ids].map(async (m) => { if (!MEDIA.has(m)) { const v = await tx<string | undefined>('media', 'readonly', (s) => s.get(m) as IDBRequest<string | undefined>); if (v) MEDIA.set(m, v); } }));
-    return r.deck;
+    await loadMedia(r.deck); return r.deck;
   } catch { return null; }
 };
 export const deleteSaved = async (id: string) => { try { await tx('decks', 'readwrite', (s) => s.delete(id)); } catch { /* ignore */ } };

@@ -4,6 +4,8 @@ import { clamp, para } from './model';
 import { S, commit, on, select, fixConnectors } from './store';
 import { fitText, refreshEl, renderSlide } from './render';
 import { addImageFile } from './actions';
+import { addMediaFile } from './media';
+import { toast } from './dom';
 import { hexToRgb, rgbToHex } from './themes';
 
 const HANDLES: [string, number, number][] = [['nw', -1, -1], ['n', 0, -1], ['ne', 1, -1], ['e', 1, 0], ['se', 1, 1], ['s', 0, 1], ['sw', -1, 1], ['w', -1, 0]];
@@ -32,7 +34,7 @@ export class Canvas {
     this.wrap.addEventListener('dblclick', (e) => this.dbl(e));
     this.wrap.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.setZoom((typeof this.zoom === 'number' ? this.zoom : this.scale) * (e.deltaY < 0 ? 1.1 : 0.9)); } }, { passive: false });
     this.wrap.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-    this.wrap.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])].filter((x) => x.type.startsWith('image/')); if (f.length) { e.preventDefault(); const p = this.pt(e); void (async () => { for (const x of f) await addImageFile(x, p); })(); } });
+    this.wrap.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])].filter((x) => /^(image|audio|video)\//.test(x.type)); if (f.length) { e.preventDefault(); const p = this.pt(e); void (async () => { for (const x of f) { try { await (x.type.startsWith('image/') ? addImageFile(x, p) : addMediaFile(x, p)); } catch (er) { toast((er as Error).message, 'err'); } } })(); } });
     on('slide', () => { this.stopEdit(); this.render(); }); on('deck', () => this.render());
     on('change', () => { if (!this.editing) this.render(); });
     on('sel', () => { if (this.editing && !S.sel.includes(this.editing.id)) this.stopEdit(); this.paintOv(); });

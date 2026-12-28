@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import type { Deck } from '../model';
 import { MEDIA, uid } from '../model';
 
-const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/webm': 'weba', 'audio/wav': 'wav', 'audio/ogg': 'ogg' };
 const dataToBytes = (d: string) => { const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(d); if (!m) return null; const bin = m[2] ? atob(m[3]!) : decodeURIComponent(m[3]!); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { mime: m[1] ?? 'application/octet-stream', bytes: u }; };
 const bytesToData = (b: Uint8Array, mime: string) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return `data:${mime};base64,${btoa(s)}`; };
 

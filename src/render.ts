@@ -1,5 +1,5 @@
 // Turns a slide into DOM. Used by the editor, thumbnails, the presenter and the stand-alone player.
-import { mediaUrl } from './model';
+import { mediaBlobUrl, mediaUrl } from './model';
 import type { Bg, Deck, El, ImageFilter, Para, Run, Slide, Theme } from './model';
 import { col, fontOf, paint, themeOf } from './themes';
 import { LINEAR, PATHS } from './shapes';
@@ -203,6 +203,16 @@ export function renderEl(e: El, deck: Deck, still = false): HTMLElement {
     const u = e.url ?? '';
     if (still || !/^https:\/\//i.test(u)) n.innerHTML = `<div class="embedph"><b>▶</b><span>${esc(u ? u.replace(/^https?:\/\//, '').slice(0, 60) : 'Add a web address')}</span></div>`;
     else { const f = document.createElement('iframe'); f.src = u; f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media'); f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups'); f.referrerPolicy = 'no-referrer'; f.loading = 'lazy'; n.append(f); }
+  }
+  if (e.k === 'media') {
+    n.classList.add('embed', 'media', e.vid ? 'vid' : 'snd'); n.style.borderRadius = (e.rad ?? 0) + 'px'; if (e.vid) n.classList.add('clip');
+    const badge = '<svg class="mbadge" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/><path d="' + (e.vid ? 'M19 15l15 9-15 9z' : 'M12 20h6l8-7v22l-8-7h-6zM31 18c3 3 3 9 0 12M35 14c5 5 5 15 0 20') + '"/></svg>';
+    if (still) { n.innerHTML = (e.poster ? `<img src="${mediaUrl(e.poster)}" alt="">` : '') + badge; }
+    else {
+      const m = document.createElement(e.vid ? 'video' : 'audio'); m.preload = 'metadata'; m.loop = !!e.play?.loop; m.volume = e.play?.vol ?? 1; m.src = mediaBlobUrl(e.src);
+      if (m instanceof HTMLVideoElement) { m.playsInline = true; if (e.poster) m.poster = mediaBlobUrl(e.poster); }
+      m.dataset.auto = e.play?.auto ? '1' : ''; m.dataset.all = e.play?.all ? '1' : ''; n.append(m); n.insertAdjacentHTML('beforeend', badge); if (e.play?.hide) w.dataset.hideplay = '1';
+    }
   }
   if (e.url && e.k !== 'embed') w.dataset.href = e.url;
   return w;

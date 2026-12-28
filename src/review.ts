@@ -7,7 +7,7 @@ import { addText, setProps } from './actions';
 import { plain, type El } from './model';
 import type { Canvas } from './canvas';
 
-const KIND: Record<El['k'], string> = { text: 'Text', shape: 'Shape', image: 'Picture', ill: 'Illustration', table: 'Table', chart: 'Chart', embed: 'Web page' };
+const KIND: Record<El['k'], string> = { text: 'Text', shape: 'Shape', image: 'Picture', ill: 'Illustration', table: 'Table', chart: 'Chart', embed: 'Web page', media: 'Sound or video' };
 export const nameOf = (e: El) => plain(e.paras).replace(/\s+/g, ' ').trim().slice(0, 40) || e.name || KIND[e.k];
 
 export const badLink = (v: string) => !!v && !/^(https?:\/\/|mailto:|#\d+$)/i.test(v);
@@ -43,7 +43,7 @@ export function accessDialog(edit: () => void) {
 /** The list of everything on the slide, top first: pick, hide or lock things that are hard to click. */
 export function objectList(anchor: HTMLElement) {
   const list = h('div.objs');
-  const draw = () => list.replaceChildren(...(S.slide.els.length ? [...S.slide.els].reverse().map((e) => h('div.obj' + (S.sel.includes(e.id) ? '.on' : ''), h('button.mi', { type: 'button', onclick: (ev: MouseEvent) => select(ev.shiftKey ? [...S.sel, e.id] : [e.id]) }, icon({ text: 'textbox', shape: 'shapes', image: 'picture', ill: 'art', table: 'table', chart: 'chart', embed: 'video' }[e.k], 18), h('span', nameOf(e))),
+  const draw = () => list.replaceChildren(...(S.slide.els.length ? [...S.slide.els].reverse().map((e) => h('div.obj' + (S.sel.includes(e.id) ? '.on' : ''), h('button.mi', { type: 'button', onclick: (ev: MouseEvent) => select(ev.shiftKey ? [...S.sel, e.id] : [e.id]) }, icon({ text: 'textbox', shape: 'shapes', image: 'picture', ill: 'art', table: 'table', chart: 'chart', embed: 'webpage', media: 'film' }[e.k], 18), h('span', nameOf(e))),
     h('button.ib' + (e.hide ? '.off' : ''), { title: e.hide ? 'Show' : 'Hide', 'aria-label': (e.hide ? 'Show ' : 'Hide ') + nameOf(e), onclick: () => { e.hide = !e.hide || undefined; commit(); } }, icon(e.hide ? 'eyeoff' : 'eye', 16)), h('button.ib' + (e.lock ? '.on' : ''), { title: e.lock ? 'Unlock' : 'Lock', 'aria-label': (e.lock ? 'Unlock ' : 'Lock ') + nameOf(e), onclick: () => { e.lock = !e.lock || undefined; commit(); } }, icon('lock', 16)))) : [h('p.hint', 'Nothing on this slide yet.')]));
   const off = [on('sel', draw), on('change', draw), on('slide', draw)]; draw();
   popover(anchor, h('div', h('div.mh', 'On this slide, front to back'), list), { w: 300, onClose: () => off.forEach((f) => f()) });

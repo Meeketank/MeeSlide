@@ -1,11 +1,18 @@
 // The slide show: transitions, click-by-click animations, laser pointer, pen, notes, timer and overview.
 // Used by the Present button in the editor and by the exported web page (player.ts).
-import type { Deck, Slide } from './model';
+import type { Deck, Rec, Slide } from './model';
+import { mediaBlobUrl } from './model';
 import { renderSlide, ensureCss } from './render';
 import { AnimRunner, runTransition, stepIsAuto } from './anim';
 
-export interface ShowOpts { start?: number; onExit?: () => void; embedded?: boolean; loop?: boolean; notes?: boolean; hideUi?: boolean }
-export interface ShowApi { exit: () => void; goto: (i: number) => void; el: HTMLElement }
+export interface ShowOpts { start?: number; onExit?: () => void; embedded?: boolean; loop?: boolean; notes?: boolean; hideUi?: boolean;
+  /** Told after every move: where the show is, for the speaker window. */
+  onState?: (s: ShowState) => void;
+  /** Records timings, and the voice when a microphone is given. The result is handed over when the show ends. */
+  record?: { mic: MediaStream | null; done: (takes: Map<string, Rec & { voice?: Blob }>) => void };
+}
+export interface ShowState { slide: Slide; next: Slide | null; pos: number; total: number; clicksLeft: number; ended: boolean }
+export interface ShowApi { exit: () => void; next: () => void; back: () => void; goto: (i: number) => void; el: HTMLElement }
 
 const mk = (cls: string, html = '') => { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; return d; };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -13,7 +20,7 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): ShowApi {
   ensureCss();
   const order = deck.slides.map((s, i) => ({ s, i })).filter((x) => !x.s.hide);
-  if (!order.length) { return { exit() { o.onExit?.(); }, goto() { /* empty */ }, el: host }; }
+  if (!order.length) { return { exit() { o.onExit?.(); }, next() { /* empty */ }, back() { /* empty */ }, goto() { /* empty */ }, el: host }; }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const root = mk('show' + (o.embedded ? ' embedded' : '')); root.tabIndex = 0;
   const stage = mk('stage'); stage.style.width = deck.w + 'px'; stage.style.height = deck.h + 'px';
@@ -25,7 +32,7 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
   const btn = (t: string, label: string, f: () => void) => { const b = document.createElement('button'); b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${t}</svg>`; b.title = label; b.setAttribute('aria-label', label); b.onclick = (e) => { e.stopPropagation(); f(); root.focus(); }; return b; };
   const cnt = mk('cnt');
   const bPen = btn('<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', 'Pen (P)', () => setTool(tool === 'pen' ? '' : 'pen')), bLas = btn('<circle cx="12" cy="12" r="3" fill="#ff4d5e" stroke="none"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>', 'Laser (L)', () => setTool(tool === 'laser' ? '' : 'laser'));
-  hud.append(btn('<path d="M15 5l-7 7 7 7"/>', 'Back', () => back()), cnt, btn('<path d="M9 5l7 7-7 7"/>', 'Next', () => void next()), btn('<rect x="4" y="5" width="7" height="6" rx="1"/><rect x="13" y="5" width="7" height="6" rx="1"/><rect x="4" y="13" width="7" height="6" rx="1"/><rect x="13" y="13" width="7" height="6" rx="1"/>', 'All slides (G)', () => toggle('showgrid')), btn('<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>', 'Notes (N)', () => toggle('shownotes')), bLas, bPen, btn('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', 'Timer (T)', () => toggle('showtimer')), btn('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', 'Full screen (F)', () => fs()), btn('<path d="M6 6l12 12M18 6L6 18"/>', 'Leave (Esc)', () => exit()));
+  hud.append(btn('<path d="M15 5l-7 7 7 7"/>', 'Back', () => goBack()), cnt, btn('<path d="M9 5l7 7-7 7"/>', 'Next', () => go()), btn('<rect x="4" y="5" width="7" height="6" rx="1"/><rect x="13" y="5" width="7" height="6" rx="1"/><rect x="4" y="13" width="7" height="6" rx="1"/><rect x="13" y="13" width="7" height="6" rx="1"/>', 'All slides (G)', () => toggle('showgrid')), btn('<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>', 'Notes (N)', () => toggle('shownotes')), bLas, bPen, btn('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', 'Timer (T)', () => toggle('showtimer')), btn('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', 'Full screen (F)', () => fs()), btn('<path d="M6 6l12 12M18 6L6 18"/>', 'Leave (Esc)', () => exit()));
   if (o.hideUi) hud.style.display = 'none';
   root.append(stage, ink, dot, bar, notes, timer, grid, help, jump, black, endmsg, hud); host.append(root);
 
@@ -41,13 +48,38 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
   }
   const ro = new ResizeObserver(layout); ro.observe(root);
 
+  // ---- sound and video on the slides
+  const music = new Set<HTMLMediaElement>(); // keeps playing across slides
+  const play = (m: HTMLMediaElement) => { m.onplay = () => m.parentElement?.classList.add('playing'); m.onpause = m.onended = () => m.parentElement?.classList.remove('playing'); void m.play().catch(() => undefined); };
+  const startMedia = (r: HTMLElement) => r.querySelectorAll<HTMLMediaElement>('.media > :is(video,audio)').forEach((m) => { if (m.dataset.auto && ![...music].some((x) => x.src === m.src && !x.paused)) play(m); });
+  const stopMedia = (r: HTMLElement | undefined, all = false) => { r?.querySelectorAll<HTMLMediaElement>('.media > :is(video,audio)').forEach((m) => { if (m.dataset.all && !m.paused && !all) music.add(m); else m.pause(); }); if (all) music.forEach((m) => m.pause()); };
+  // ---- the recorded run: voice, clicks and timings
+  let recT: number[] = [], voice: HTMLAudioElement | null = null;
+  const stopRec = () => { recT.forEach(clearTimeout); recT = []; };
+  const playRec = (sl: Slide) => {
+    if (!sl.rec || deck.norec || o.record) return false; stopRec();
+    if (sl.rec.src) { voice = new Audio(mediaBlobUrl(sl.rec.src)); void voice.play().catch(() => undefined); }
+    recT = [...sl.rec.clicks.map((t) => window.setTimeout(() => void next(), t)), window.setTimeout(() => void leave(), sl.rec.dur)]; return true;
+  };
+  const leave = async () => { while (cur && !cur.runner.done) await cur.runner.next(); await next(); };
+  // ---- recording one
+  const takes = new Map<string, Rec & { voice?: Blob }>(), saving: Promise<void>[] = [];
+  let take: { id: string; t0: number; clicks: number[]; mr: MediaRecorder | null; parts: Blob[] } | null = null;
+  const startTake = (sl: Slide) => { if (!o.record) return; const mr = o.record.mic ? new MediaRecorder(o.record.mic) : null; const t: NonNullable<typeof take> = { id: sl.id, t0: performance.now(), clicks: [], mr, parts: [] }; if (mr) { mr.ondataavailable = (e) => { if (e.data.size) t.parts.push(e.data); }; mr.start(); } take = t; };
+  const endTake = () => { const t = take; if (!t) return; take = null; const r = { dur: Math.max(300, Math.round(performance.now() - t.t0)), clicks: t.clicks }; if (!t.mr) { takes.set(t.id, r); return; } const mr = t.mr; saving.push(new Promise((ok) => { mr.onstop = () => { takes.set(t.id, { ...r, voice: new Blob(t.parts, { type: mr.mimeType }) }); ok(); }; mr.stop(); })); };
+  if (o.record) root.append(mk('reclight', o.record.mic ? 'Recording your voice and timing. Esc to finish.' : 'Timing your run. Esc to finish.'));
+
+  const tell = () => { if (o.onState && cur) o.onState({ slide: slideAt(pos), next: pos < order.length - 1 ? slideAt(pos + 1) : null, pos, total: order.length, clicksLeft: cur.runner.total - cur.runner.index, ended }); };
+  /** What the person's own keys and clicks do. A recorded run gives way to them. */
+  const go = () => { stopRec(); void next(); }, goBack = () => { stopRec(); back(); };
+
   const slideAt = (p: number): Slide => order[p]!.s;
   const mount = (p: number) => { const sl = slideAt(p); const r = renderSlide(sl, deck); r.dataset.n = String(order[p]!.i); const runner = new AnimRunner(r, sl, !reduce); runner.prime(); return { root: r, runner }; };
   const clearInk = () => ink.getContext('2d')!.clearRect(0, 0, ink.width, ink.height);
   const upd = () => { cnt.textContent = `${pos + 1} / ${order.length}`; bar.style.width = ((pos + 1) / order.length) * 100 + '%'; notes.textContent = slideAt(pos).notes || 'No notes for this slide.'; grid.querySelectorAll('.gi').forEach((g, i) => g.classList.toggle('cur', i === pos)); };
 
   async function show(p: number, fwd = true, instant = false) {
-    if (busy) return; busy = true; clearTimeout(autoT);
+    if (busy) return; busy = true; clearTimeout(autoT); stopRec(); voice?.pause(); voice = null; stopMedia(cur?.root); endTake();
     const from = cur?.root ?? null, n = mount(p);
     if (!fwd) n.runner.finishAll();
     stage.append(n.root);
@@ -55,9 +87,10 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (cur) cur.runner.cancel();
     pos = p; upd(); clearInk(); endmsg.style.display = 'none'; ended = false;
     await runTransition(stage, from, n.root, tr, fwd, deck.w, deck.h, !reduce && !instant);
-    cur = n; busy = false;
-    if (stepIsAuto(slideAt(p)) && fwd) void n.runner.next().then(() => schedule());
-    schedule(true);
+    cur = n; busy = false; startMedia(n.root); startTake(slideAt(p)); tell();
+    const recorded = fwd && playRec(slideAt(p));
+    if (stepIsAuto(slideAt(p)) && fwd) void n.runner.next().then(() => { tell(); if (!recorded) schedule(); });
+    if (!recorded) schedule(true);
   }
   function schedule(fresh = false) {
     clearTimeout(autoT);
@@ -67,10 +100,10 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
   async function next() {
     if (busy || !cur) return;
     if (ended) return;
-    if (!cur.runner.done) { await cur.runner.next(); schedule(); return; }
+    if (!cur.runner.done) { if (take) take.clicks.push(Math.round(performance.now() - take.t0)); const p = cur.runner.next(); tell(); await p; if (!recT.length) schedule(); return; }
     if (pos < order.length - 1) await show(pos + 1, true);
     else if (o.loop) await show(0, true);
-    else { ended = true; endmsg.style.display = 'grid'; }
+    else { ended = true; stopRec(); endTake(); stopMedia(cur.root, true); endmsg.style.display = 'grid'; tell(); if (o.record) exit(); }
   }
   function back() {
     if (busy || !cur) return;
@@ -78,7 +111,7 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (cur.runner.index > 0) { // step back inside the slide by replaying it up to one step less
       const target = cur.runner.index - 1, old = cur.root, sl = slideAt(pos), r = renderSlide(sl, deck), rn = new AnimRunner(r, sl, false); rn.prime();
       for (let i = 0; i < target; i++) void rn.next();
-      stage.append(r); old.remove(); cur.runner.cancel(); cur = { root: r, runner: rn }; return;
+      stage.append(r); old.remove(); cur.runner.cancel(); cur = { root: r, runner: rn }; tell(); return;
     }
     if (pos > 0) void show(pos - 1, false);
   }
@@ -86,10 +119,10 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
 
   function toggle(c: string) { root.classList.toggle(c); if (c === 'showgrid') upd(); }
   async function fs() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await root.requestFullscreen(); } catch { /* not allowed here */ } }
-  function exit() { clearInterval(timerT); clearTimeout(autoT); clearTimeout(idleT); ro.disconnect(); document.removeEventListener('keydown', key, true); if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); root.remove(); o.onExit?.(); }
+  function exit() { if (gone) return; gone = true; stopRec(); voice?.pause(); stopMedia(cur?.root, true); endTake(); if (o.record) { const f = o.record; void Promise.all(saving).then(() => f.done(takes)); } clearInterval(timerT); clearTimeout(autoT); clearTimeout(idleT); ro.disconnect(); document.removeEventListener('keydown', key, true); if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); root.remove(); o.onExit?.(); }
 
   function setTool(t: typeof tool) { tool = t; root.classList.toggle('pen', t === 'pen' || t === 'hl'); root.classList.toggle('laser', t === 'laser'); bPen.classList.toggle('on', t === 'pen' || t === 'hl'); bLas.classList.toggle('on', t === 'laser'); ink.style.pointerEvents = t === 'pen' || t === 'hl' ? 'auto' : 'none'; }
-  let num = '';
+  let num = '', gone = false;
   function key(e: KeyboardEvent) {
     if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const k = e.key;
@@ -97,8 +130,8 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     if (k === 'Enter' && num) { goto(Math.min(order.length, parseInt(num, 10)) - 1); num = ''; jump.style.display = 'none'; e.preventDefault(); return; }
     if (num && k !== 'Shift') { num = ''; jump.style.display = 'none'; }
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n'].includes(k) && k !== 'n') { stop(); void next(); }
-    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { stop(); back(); }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n'].includes(k) && k !== 'n') { stop(); go(); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { stop(); goBack(); }
     else if (k === 'Home') { stop(); goto(0); } else if (k === 'End') { stop(); goto(order.length - 1); }
     else if (k === 'Escape') { stop(); if (root.classList.contains('showgrid') || root.classList.contains('showhelp')) { root.classList.remove('showgrid', 'showhelp'); } else if (tool) setTool(''); else exit(); }
     else if (k === 'g' || k === 'G') toggle('showgrid'); else if (k === 'n' || k === 'N') toggle('shownotes'); else if (k === 't' || k === 'T') toggle('showtimer');
@@ -123,13 +156,14 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
     const was = drawing; drawing = false;
     if (was || (e.target as HTMLElement).closest('.hud,.grid,.help,.notes')) return;
     const dx = e.clientX - sx;
-    if (moved && Math.abs(dx) > 50) { if (dx < 0) void next(); else back(); return; }
+    if (moved && Math.abs(dx) > 50) { if (dx < 0) go(); else goBack(); return; }
     if (moved || tool === 'laser') return;
+    const med = (e.target as HTMLElement).closest('.media')?.querySelector<HTMLMediaElement>('video,audio'); if (med) { if (med.paused) play(med); else med.pause(); return; }
     const link = (e.target as HTMLElement).closest<HTMLElement>('[data-href]');
     if (link) { const u = link.dataset.href!; if (/^#\d+$/.test(u)) goto(parseInt(u.slice(1), 10) - 1); else if (/^(https?:|mailto:)/i.test(u)) window.open(u, '_blank', 'noopener'); return; }
-    const r = root.getBoundingClientRect(); if (e.clientX - r.left < r.width * 0.25) back(); else void next();
+    const r = root.getBoundingClientRect(); if (e.clientX - r.left < r.width * 0.25) goBack(); else go();
   });
-  root.addEventListener('contextmenu', (e) => { e.preventDefault(); back(); });
+  root.addEventListener('contextmenu', (e) => { e.preventDefault(); goBack(); });
 
   // overview grid
   order.forEach((x, i) => { const g = mk('gi'); const r = renderSlide(x.s, deck, { still: true, fit: false }); const w = 220; r.style.transform = `scale(${w / deck.w})`; r.style.transformOrigin = '0 0'; g.style.height = (deck.h * w) / deck.w + 'px'; g.style.width = '100%'; g.style.maxWidth = w + 'px'; g.append(r, Object.assign(document.createElement('em'), { textContent: String(i + 1) })); g.onclick = () => { root.classList.remove('showgrid'); goto(i); }; grid.append(g); });
@@ -138,5 +172,5 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
   if (o.notes) root.classList.add('shownotes');
   layout(); root.focus();
   void show(pos, true, true);
-  return { exit, goto, el: root };
+  return { exit, goto, next: go, back: goBack, el: root };
 }

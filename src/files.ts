@@ -5,7 +5,9 @@ import { modal } from './ui';
 import { exportMeeSlide, importMeeSlide } from './io/meeslide';
 import { exportPptx } from './io/pptx-export';
 import { importPptx } from './io/pptx-import';
-import { exportPdf } from './io/pdf';
+import { exportHandout, exportPdf } from './io/pdf';
+import { exportVideo, videoMs } from './io/video';
+import { mmss } from './media';
 import { deckFromCsv, deckFromImages, deckFromPdf, deckFromText, exportHtml, exportMarkdown, exportPngs, exportText } from './io/misc';
 import { DriveNeedsLink, DriveSignIn, deleteFromDrive, listDrive, openFromDrive, saveToDrive } from './drive';
 import { getState } from './account/account';
@@ -28,12 +30,20 @@ export async function busy<T>(label: string, run: (set: (txt: string) => void) =
 
 export async function saveDeckFile() { const blob = await exportMeeSlide(S.deck); download(blob, `${safe(S.deck.title)}.meeslide`); toast('Saved a copy. It opens in MeeSlide on any device.'); }
 
-export type ExportKind = 'pptx' | 'pdf' | 'png' | 'pngs' | 'html' | 'md' | 'txt';
+export type ExportKind = 'video' | 'notes' | `handout${2 | 4 | 6 | 9}` | 'pptx' | 'pdf' | 'png' | 'pngs' | 'html' | 'md' | 'txt';
+/** Videos are made in real time, so this one asks first and can be stopped. */
+function videoDialog() {
+  const d = S.deck, base = safe(d.title), ctl = new AbortController(), txt = h('p', `The video will be ${mmss(videoMs(d))} long and takes about as long to make. Recorded voice and timings are used. Slides without them stay for 5 seconds or more.`);
+  const go = h('button.btn.pri', { onclick: async () => { go.remove(); try { const v = await exportVideo(d, (t) => { txt.textContent = t; }, ctl.signal); download(v.blob, `${base}.${v.ext}`); toast('Your video is ready.'); close(); } catch (e) { if (!ctl.signal.aborted) { toast((e as Error).message, 'err'); close(); } } } }, 'Make the video');
+  const close = modal('Save as video', h('div', txt, h('p.hint', 'Animations become soft fades. For every animation as it is, save a web page.'), h('div.btns', h('button.btn', { onclick: () => close() }, 'Cancel'), go)), { onClose: () => ctl.abort() });
+}
 export async function exportAs(kind: ExportKind) {
+  if (kind === 'video') { videoDialog(); return; }
   const d = S.deck, base = safe(d.title);
   await busy('Preparing your download…', async (say) => {
     if (kind === 'pptx') { const b = await exportPptx(d, (i) => say(`Slide ${i} of ${d.slides.length}…`)); download(b, `${base}.pptx`); toast('PowerPoint file ready. Animations and transitions are included.'); }
     else if (kind === 'pdf') { const b = await exportPdf(d, (i) => say(`Drawing slide ${i}…`)); download(b, `${base}.pdf`); }
+    else if (kind === 'notes' || kind.startsWith('handout')) { const n = kind === 'notes' ? 0 : (Number(kind.slice(7)) as 2 | 4 | 6 | 9); download(await exportHandout(d, n, (i) => say(`Drawing slide ${i}…`)), `${base}-${n ? 'handout' : 'notes'}.pdf`); }
     else if (kind === 'png' || kind === 'pngs') { const r = await exportPngs(d, kind === 'png' ? 'current' : 'all', S.cur, (i) => say(`Drawing slide ${i}…`)); download(r.blob, r.name); }
     else if (kind === 'html') { download(await exportHtml(d), `${base}.html`); toast('One file. Open it in any browser to present.'); }
     else if (kind === 'md') download(new Blob([exportMarkdown(d)], { type: 'text/markdown' }), `${base}.md`);

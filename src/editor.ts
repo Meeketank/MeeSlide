@@ -8,13 +8,15 @@ import { slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
 import { newSlide, newDeck, uid } from './model';
 import { thumb } from './render';
-import { startShow } from './show';
+import { startShow, type ShowOpts } from './show';
+import { openSpeaker } from './speaker';
+import { versionsDialog, watchVersions } from './versions';
 import { closePops, modal, popAt, popover } from './ui';
 import { menu, menuBox } from './ribbonkit';
 import { icon } from './icons';
 import { linkDialog } from './review';
 import { accountButton } from './account/ui';
-import { alignItems, arrangeItems, createRibbon, sectionDialog } from './ribbon';
+import { alignItems, arrangeItems, createRibbon, handoutItems, sectionDialog } from './ribbon';
 import { layoutGallery } from './layoutpick';
 import { saveDeckFile, openAnyFile, exportAs, saveToDriveUi, openFromDriveUi, importDialog, shareUi } from './files';
 import { themeOf } from './themes';
@@ -32,12 +34,13 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   // ---- toolbar -----------------------------------------------------------------------
   const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async (ev: Event) => { for (const f of (ev.target as HTMLInputElement).files ?? []) { try { await addImageFile(f); } catch (e) { toast((e as Error).message, 'err'); } } (ev.target as HTMLInputElement).value = ''; } });
   const presentB = h('button.btn.pri.present', { onclick: () => present(0), title: 'Present from the first slide (F5)', 'aria-label': 'Present' }, ic('play', 15), h('span', 'Present'));
-  const presentMore = h('button.btn.pri.presentmore', { 'aria-label': 'More ways to present', 'aria-haspopup': 'menu', onclick: () => menu(presentMore, [{ icon: 'fromstart', label: 'From the start', sub: 'F5', f: () => present(0) }, { icon: 'fromhere', label: 'From this slide', sub: 'Shift+F5', f: () => present(S.cur) }, { icon: 'presenter', label: 'With speaker notes', f: () => present(S.cur, true) }, { icon: 'loop', label: 'On a loop', f: () => present(0, false, true) }]) }, icon('chev', 11));
+  const presentMore = h('button.btn.pri.presentmore', { 'aria-label': 'More ways to present', 'aria-haspopup': 'menu', onclick: () => menu(presentMore, [{ icon: 'fromstart', label: 'From the start', sub: 'F5', f: () => present(0) }, { icon: 'fromhere', label: 'From this slide', sub: 'Shift+F5', f: () => present(S.cur) }, { icon: 'speaker', label: 'Speaker view in its own window', f: () => speakerView(S.cur) }, { icon: 'presenter', label: 'With notes on the slides', f: () => present(S.cur, true) }, { icon: 'loop', label: 'On a loop', f: () => present(0, false, true) }]) }, icon('chev', 11));
   const master = () => { setMaster(true); root.classList.add('mastering'); toast('Slide master: things you add here show behind every slide.'); };
   const fileMenu = (b: HTMLElement) => menu(b, [
     { icon: 'plus', label: 'New presentation…', f: () => newDeckDialog() }, { icon: 'file', label: 'Open file…', sub: '.meeslide, .pptx, .pdf', f: () => void openAnyFile() }, { icon: 'cloud', label: 'Open from Google Drive…', f: () => void openFromDriveUi() }, { icon: 'upload', label: 'Import into this deck…', f: () => importDialog() },
-    'Save', { icon: 'cloud', label: 'Save to Google Drive', f: () => void saveToDriveUi() }, { icon: 'download', label: 'Save a copy on this device', sub: 'Ctrl+S', f: () => void saveDeckFile() }, { icon: 'share', label: 'Share and live sync…', f: () => void shareUi() },
-    'Download as', { icon: 'pptx', label: 'PowerPoint (.pptx)', f: () => void exportAs('pptx') }, { icon: 'pdf', label: 'PDF', sub: 'Ctrl+P', f: () => void exportAs('pdf') }, { icon: 'webpage', label: 'Web page (.html)', f: () => void exportAs('html') }, { icon: 'picture', label: 'This slide as a picture', f: () => void exportAs('png') }, { icon: 'sorter', label: 'All slides as pictures', f: () => void exportAs('pngs') }, { icon: 'notes', label: 'Markdown outline', f: () => void exportAs('md') }, { icon: 'case', label: 'Plain text', f: () => void exportAs('txt') },
+    'Save', { icon: 'cloud', label: 'Save to Google Drive', f: () => void saveToDriveUi() }, { icon: 'download', label: 'Save a copy on this device', sub: 'Ctrl+S', f: () => void saveDeckFile() }, { icon: 'share', label: 'Share and live sync…', f: () => void shareUi() }, { icon: 'history', label: 'Earlier versions…', f: () => void versionsDialog() },
+    'Download as', { icon: 'pptx', label: 'PowerPoint (.pptx)', f: () => void exportAs('pptx') }, { icon: 'pdf', label: 'PDF', sub: 'Ctrl+P', f: () => void exportAs('pdf') }, { icon: 'film', label: 'Video…', f: () => void exportAs('video') }, { icon: 'webpage', label: 'Web page (.html)', f: () => void exportAs('html') }, { icon: 'picture', label: 'This slide as a picture', f: () => void exportAs('png') }, { icon: 'sorter', label: 'All slides as pictures', f: () => void exportAs('pngs') }, { icon: 'notes', label: 'Markdown outline', f: () => void exportAs('md') }, { icon: 'case', label: 'Plain text', f: () => void exportAs('txt') },
+    'Print', { icon: 'print', label: 'Handouts and notes pages…', f: () => popover(b, menuBox(handoutItems()), { w: 'auto' }) },
     '-', { icon: 'home', label: 'Back to the start page', f: () => { void saveNow(); goHome(); } }]);
 
   const bar = h('header.topbar', h('button.ib.logo', { title: 'Start page', 'aria-label': 'Start page', onclick: () => { void saveNow(); goHome(); } }, h('img', { src: '/logo.svg', alt: '', width: 26, height: 26 })), title, undoB, redoB, saved, h('span.sp'), accountButton(), setTheme());
@@ -49,7 +52,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   const sorterOn = () => root.classList.contains('sorter');
   const toggleSorter = () => { cv.stopEdit(); root.classList.toggle('sorter'); drawList(); ribbon.sync(); };
   const toggleNotes = () => { notesBox.classList.toggle('closed'); ribbon.sync(); };
-  const ribbon = createRibbon({ pickPicture: () => fileInput.click(), insp: () => insp, cv: () => cv, present: (f, n, l) => present(f, n, l), find: () => findDialog(), comments: () => commentsDialog(), master, outline: () => outlineDialog(), shortcuts: () => shortcuts(), fileMenu,
+  const ribbon = createRibbon({ pickPicture: () => fileInput.click(), insp: () => insp, cv: () => cv, present: (f, n, l) => present(f, n, l), show: (f, o) => { show(f, o); }, speaker: speakerView, find: () => findDialog(), comments: () => commentsDialog(), master, outline: () => outlineDialog(), shortcuts: () => shortcuts(), fileMenu,
     showPane: (t) => { insp.go(t); root.classList.remove('no-pane'); root.classList.add('show-insp'); remember(); ribbon.sync(); },
     view: { notes: { on: () => !notesBox.classList.contains('closed'), toggle: toggleNotes }, pane: { on: paneOn, toggle: togglePane }, slides: { on: () => (innerWidth > 900 ? slidesOn() : root.classList.contains('show-slides')), toggle: toggleSlides }, sorter: { on: sorterOn, toggle: toggleSorter } } },
   [h('button.btn.cmtb', { onclick: () => commentsDialog(), title: 'Comments on this slide' }, icon('comments', 16), h('span', 'Comments')), h('button.btn.shareb', { onclick: () => void shareUi(), title: 'Invite people' }, icon('share', 15), h('span', 'Share')), h('div.presentgrp', presentB, presentMore)]);
@@ -100,6 +103,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   center.append(stageHost, notesBox);
   main.append(slidesCol, center, inspHost); root.append(bar, ribbon.root, main, status);
   host.append(root);
+  watchVersions();
   cv = new Canvas(stageHost); insp = new Inspector(inspHost, cv);
   cv.onTable = (e) => tableDialog(e);
   cv.onLink = () => undefined;
@@ -133,9 +137,14 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   on('saved', () => { saved.textContent = 'Saved on this device'; setTimeout(() => { if (saved.textContent === 'Saved on this device') saved.textContent = ''; }, 2500); });
   cv.onZoom = showZoom;
 
-  function present(from = 0, withNotes = false, loop = false) {
+  const present = (from = 0, notes = false, loop = false) => { show(from, { notes, loop }); };
+  function show(from: number, o: Partial<ShowOpts>) {
     cv.stopEdit(); closePops(); saveNow().catch(() => undefined);
-    const f = from; startShow(document.body, S.deck, { start: f, notes: withNotes, loop, onExit: () => { cv.render(); } });
+    return startShow(document.body, S.deck, { ...o, start: from, onExit: () => { o.onExit?.(); cv.render(); } });
+  }
+  function speakerView(from: number) {
+    const sp = openSpeaker(S.deck); if (!sp) { toast('Your browser blocked the second window. Allow pop-ups for MeeSlide, or use With notes.', 'err'); return; }
+    sp.attach(show(from, { onState: sp.update, onExit: sp.close }));
   }
 
   // ---- dialogs ----------------------------------------------------------------------------------
@@ -175,6 +184,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
     setTimeout(() => f.focus(), 30);
   }
   document.addEventListener('keydown', (e) => {
+    if (!root.hidden && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault(); // never the browser's own "save page" box
     if (root.hidden || document.querySelector('.show,.mback')) return;
     const t = e.target as HTMLElement; const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();

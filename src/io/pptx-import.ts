@@ -1,12 +1,14 @@
 // Reads a .pptx (from PowerPoint, Google Slides "Download as .pptx", Keynote export, LibreOffice) into a deck.
 // Brought over: slide size, theme colours and fonts, backgrounds, text with formatting and bullets, shapes, lines,
 // pictures, tables, speaker notes, hidden slides, links, transitions and the main entrance/exit/emphasis animations.
-// Not brought over: charts (kept as a placeholder), SmartArt, embedded video, slide masters as editable layouts.
+// Charts stay charts, SmartArt becomes shapes, and embedded sounds and videos come along.
+// Not brought over: slide masters as editable layouts.
 import JSZip from 'jszip';
 import type { Anim, Deck, El, Paint, Para, Run, ShapeKind, Slide, Theme, Transition } from '../model';
 import { addMedia, newDeck, newEl, newSlide, uid } from '../model';
 import { THEMES, hexToHsl, hslToHex } from '../themes';
 import { newAnim } from '../anim';
+import { readChart } from './pptx-chart';
 
 const kids = (n: Element | null | undefined, name?: string) => (n ? [...n.children].filter((c) => !name || c.localName === name) : []);
 const kid = (n: Element | null | undefined, ...path: string[]) => { let c: Element | null | undefined = n; for (const p of path) { c = c ? kids(c, p)[0] : null; } return c ?? null; };
@@ -168,8 +170,11 @@ async function spToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
   const hasText = !!tx && tx.paras.some((p) => p.runs.some((r) => r.t.trim()));
   if (ph && !hasText) return; // empty placeholder: "Click to add title"
   const geom = attr(kid(sp, 'prstGeom'), 'prst'); const kind = geom ? PRST[geom] : undefined;
-  const fp = paintOf(sp, c); const lnN = kid(sp, 'ln'); const lnFill = paintOf(lnN, c).paint;
-  const stroke = lnN && lnFill && typeof lnFill === 'string' ? { c: lnFill, w: Math.max(1, Math.round((num(lnN, 'w', 12700) / EMU) * c.scale)), dash: ({ dash: 'dash', sysDash: 'dash', sysDot: 'dot', dot: 'dot' } as Record<string, 'dash' | 'dot'>)[attr(kid(lnN, 'prstDash'), 'val') ?? ''] } : null;
+  // colours a shape does not state itself come from its style: fill, outline and text
+  const ref = (k: string) => { const r = kid(n, 'style', k); return r && attr(r, 'idx') !== '0' ? colorOf(r, c) : null; };
+  const fp = paintOf(sp, c); if (fp.paint === undefined && !fp.picture) fp.paint = ref('fillRef') ?? undefined;
+  const lnN = kid(sp, 'ln'), lnOwn = paintOf(lnN, c).paint, lnFill = lnOwn === undefined ? ref('lnRef') : lnOwn;
+  const stroke = (lnN || lnFill) && lnFill && typeof lnFill === 'string' ? { c: lnFill, w: Math.max(1, Math.round((num(lnN, 'w', 12700) / EMU) * c.scale)), dash: ({ dash: 'dash', sysDash: 'dash', sysDot: 'dot', dot: 'dot' } as Record<string, 'dash' | 'dot'>)[attr(kid(lnN, 'prstDash'), 'val') ?? ''] } : null;
   const common = { id: uid(), x: Math.round(box.x), y: Math.round(box.y), w: Math.max(4, Math.round(box.w)), h: Math.max(4, Math.round(box.h)), r: Math.round(box.r), fx: box.fx || undefined, fy: box.fy || undefined, name: attr(cnv, 'name') ?? undefined };
   if (fp.picture) { const d = await imageData(c, embedId(kid(sp, 'blipFill', 'blip'))); if (d) { out.push(newEl('image', { ...common, src: addMedia(d), fit: 'cover' })); c.shapeIds.set(attr(cnv, 'id')!, common.id); return; } }
   const isLine = geom === 'line' || geom === 'straightConnector1' || n.localName === 'cxnSp';
@@ -181,15 +186,20 @@ async function spToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
   } else if (textLike) {
     el = newEl('text', { ...common, fill: fp.paint ?? null, stroke, rad: geom === 'roundRect' ? Math.round(Math.min(common.w, common.h) * 0.16) : undefined });
   } else el = newEl('shape', { ...common, shape: kind ?? 'rect', fill: fp.paint === undefined ? null : fp.paint, stroke });
-  if (hasText && tx) Object.assign(el, { paras: tx.paras, size: scaleSize(tx.size, c), color: tx.color ?? (role === 'title' ? 'th:text' : 'th:text'), font: tx.font ?? (role === 'title' ? 'head' : 'body'), lh: tx.lh, va: tx.va, pad: tx.pad, tdir: tx.tdir, auto: tx.auto || undefined, url: tx.link, caps: tx.caps || undefined });
+  if (hasText && tx) Object.assign(el, { paras: tx.paras, size: scaleSize(tx.size, c), color: tx.color ?? ref('fontRef') ?? 'th:text', font: tx.font ?? (role === 'title' ? 'head' : 'body'), lh: tx.lh, va: tx.va, pad: tx.pad, tdir: tx.tdir, auto: tx.auto || undefined, url: tx.link, caps: tx.caps || undefined });
   if (!hasText && el.k === 'shape' && !el.paras) el.paras = undefined;
   const sh = kid(sp, 'effectLst', 'outerShdw');
   if (sh) { const d = num(sh, 'dist') / EMU * c.scale, a = (num(sh, 'dir') / 60000) * Math.PI / 180; el.shadow = { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d), b: Math.round(num(sh, 'blurRad') / EMU * c.scale), c: colorOf(sh, c) ?? '#00000066' }; }
   c.shapeIds.set(attr(cnv, 'id')!, el.id); out.push(el);
 }
+const CLIPS: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', weba: 'audio/webm' };
 async function picToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
   const nv = kid(n, 'nvPicPr'), cnv = kid(nv, 'cNvPr'), box = xfrmOf(kid(n, 'spPr'), grp, c); if (!box) return;
   const d = await imageData(c, embedId(kid(n, 'blipFill', 'blip'))); if (!d) { c.warn.add('A picture or video could not be brought over.'); return; }
+  const clipId = [...n.getElementsByTagName('*')].find((x) => x.localName === 'media')?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed'), clip = clipId ? c.rels[clipId] : undefined, clipF = clip && !clip.ext ? c.zip.file(clip.target) : null;
+  const clipMime = CLIPS[clip?.target.split('.').pop()?.toLowerCase() ?? ''];
+  if (clipF && clipMime) { const vid = clipMime.startsWith('video'); const e = newEl('media', { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), r: Math.round(box.r), src: addMedia(`data:${clipMime};base64,${await clipF.async('base64')}`), name: attr(cnv, 'name') ?? undefined, ...(vid ? { vid, poster: addMedia(d) } : {}) }); c.shapeIds.set(attr(cnv, 'id')!, e.id); out.push(e); return; }
+  if (clip) c.warn.add('A sound or video is linked or in a format browsers cannot play, so only its picture came over.');
   const src = kid(n, 'blipFill', 'srcRect'); const e = newEl('image', { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), r: Math.round(box.r), fx: box.fx || undefined, fy: box.fy || undefined, src: addMedia(d), fit: 'cover', alt: attr(cnv, 'descr') ?? undefined, name: attr(cnv, 'name') ?? undefined });
   if (src) { const l = num(src, 'l') / 1e5, r = num(src, 'r') / 1e5, t = num(src, 't') / 1e5, b = num(src, 'b') / 1e5; const kx = 1 / Math.max(0.1, 1 - l - r), ky = 1 / Math.max(0.1, 1 - t - b); e.crop = [Math.max(kx, ky), 50 + (l - r) * 50 / Math.max(0.01, l + r || 1) * (l + r > 0 ? 1 : 0), 50 + (t - b) * 50 / Math.max(0.01, t + b || 1) * (t + b > 0 ? 1 : 0), 0]; if (e.crop[0] > 1) e.fit = 'cover'; }
   const geom = attr(kid(kid(n, 'spPr'), 'prstGeom'), 'prst'); if (geom && PRST[geom] && PRST[geom] !== 'rect') e.mask = PRST[geom];
@@ -209,7 +219,19 @@ async function frameToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
     const hf = paintOf(kid(kid(first, 'tcPr'), ), c).paint; if (typeof hf === 'string') e.table!.hc = hf;
     out.push(e); return;
   }
-  if (kid(gd, 'chart') || /chart/.test(attr(gd, 'uri') ?? '')) { c.warn.add('A chart was kept as a placeholder. Re-create it with Add, Charts.'); out.push(newEl('text', { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), fill: 'th:card', rad: 16, paras: [{ runs: [{ t: '📊 Chart (re-create in MeeSlide)' }], al: 'c' }], va: 'm', size: 28, color: 'th:mute', font: 'body' })); }
+  const at = { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) };
+  const cid = kid(gd, 'chart')?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'), cf = cid ? c.zip.file(c.rels[cid]?.target ?? '') : null;
+  if (cf) {
+    const ch = readChart(parse(await cf.async('string')).documentElement, (n) => { const p = paintOf(n, c).paint ?? paintOf(kid(n, 'ln'), c).paint; return typeof p === 'string' ? p : null; });
+    if (ch) { const e = newEl('chart', { ...at, chart: ch, font: 'body', color: 'th:text', name: attr(cnv, 'name') ?? 'Chart' }); c.shapeIds.set(attr(cnv, 'id')!, e.id); out.push(e); return; }
+  }
+  const dm = kid(gd, 'relIds')?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'dm');
+  if (dm) { // SmartArt: PowerPoint keeps a drawn copy next to the data
+    const dn = /(\d+)\.xml$/.exec(c.rels[dm]?.target ?? '')?.[1], df = c.zip.file(`ppt/diagrams/drawing${dn}.xml`), tree = df ? kid(parse(await df.async('string')).documentElement, 'spTree') : null;
+    if (tree) { const g = uid('g'), part: El[] = []; await shapeEls(tree, { ox: grp.ox + num(off, 'x') * grp.sx, oy: grp.oy + num(off, 'y') * grp.sy, sx: grp.sx, sy: grp.sy }, c, part); part.forEach((e) => { e.grp = g; }); out.push(...part); if (part.length) return; }
+    c.warn.add('A SmartArt drawing could not be brought over. Insert, Diagram makes a new one.'); return;
+  }
+  if (kid(gd, 'chart') || /chart/.test(attr(gd, 'uri') ?? '')) { c.warn.add('One chart is of a kind MeeSlide does not draw. Its place is kept, and Insert, Chart makes a new one.'); out.push(newEl('text', { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), fill: 'th:card', rad: 16, paras: [{ runs: [{ t: 'Chart' }], al: 'c' }], va: 'm', size: 28, color: 'th:mute', font: 'body' })); }
 }
 
 // ---- transitions and animations -------------------------------------------------------

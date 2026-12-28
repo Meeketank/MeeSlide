@@ -17,7 +17,7 @@ export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'st
 export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string };
 export type Table = { rows: string[][]; hdr: boolean; band: boolean; hc: string; hf: string; bc: string; bf: string; line: string; size: number; font?: string; widths?: number[] };
 
-export type Kind = 'text' | 'shape' | 'image' | 'ill' | 'table' | 'chart' | 'embed';
+export type Kind = 'text' | 'shape' | 'image' | 'ill' | 'table' | 'chart' | 'embed' | 'media';
 export interface El {
   id: string;
   k: Kind;
@@ -44,6 +44,7 @@ export interface El {
   table?: Table;
   chart?: Chart;
   url?: string;                // link, or embed address
+  vid?: boolean; poster?: string; play?: { auto?: boolean; loop?: boolean; all?: boolean; hide?: boolean; vol?: number }; // k 'media': a video or sound file in src
   mk?: string;                 // morph key: elements with the same key on two slides glide between them
 }
 export type ImageFilter = { br?: number; co?: number; sa?: number; bl?: number; gr?: number; hu?: number; se?: number; inv?: number };
@@ -52,7 +53,9 @@ export type FxId = string;
 export interface Anim { id: string; el: string; kind: 'in' | 'emph' | 'out'; fx: FxId; trig: 'click' | 'with' | 'after'; dur: number; delay: number; ease: string; by?: 'all' | 'word' | 'letter'; rep?: number }
 export interface Transition { fx: string; dur: number; dir?: 'l' | 'r' | 'u' | 'd'; auto?: number | null }
 export interface Bg { paint: Paint; fx?: string; fxc?: string[]; img?: string; own?: boolean }
-export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; cmts?: { id: string; t: string; at: number }[]; anims: Anim[]; layout?: string; name?: string; sec?: string /* a section with this name starts here */ }
+/** A recorded run through one slide, in milliseconds: how long it stays, when each click came, and the voice if there was one. */
+export interface Rec { dur: number; clicks: number[]; src?: string }
+export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; cmts?: { id: string; t: string; at: number }[]; anims: Anim[]; layout?: string; name?: string; rec?: Rec; sec?: string /* a section with this name starts here */ }
 
 export interface Theme {
   id: string; name: string; mood: string;
@@ -67,6 +70,7 @@ export interface Deck {
   slides: Slide[]; created: number; modified: number; drive?: { id: string; live?: boolean } | null;
   customTheme?: Theme | null;
   master?: Slide;
+  norec?: boolean;             // present without the recorded voice and timings
   foot?: { num?: boolean; text?: string; skipFirst?: boolean };
 }
 
@@ -100,6 +104,14 @@ export function newDeck(title = 'Untitled deck', theme = 'aurora', size = 'wide'
 /** Pictures live outside the slide data ("m:id") so undo history stays small. */
 export const MEDIA = new Map<string, string>();
 export const mediaUrl = (s?: string) => (s && s.startsWith('m:') ? MEDIA.get(s.slice(2)) ?? '' : s ?? '');
+const blobs = new Map<string, string>();
+/** The same file as a blob address: players cannot seek in data addresses, and the site's security rules block them for sound and video. */
+export const mediaBlobUrl = (s?: string) => {
+  const u = mediaUrl(s); if (!u.startsWith('data:')) return u;
+  let b = s!.startsWith('m:') ? blobs.get(s!) : undefined;
+  if (!b) { const i = u.indexOf(','), bin = atob(u.slice(i + 1)), a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); b = URL.createObjectURL(new Blob([a], { type: u.slice(5, i).split(';')[0] })); if (s!.startsWith('m:')) blobs.set(s!, b); }
+  return b;
+};
 export const addMedia = (data: string) => { const id = uid('m'); MEDIA.set(id, data); return 'm:' + id; };
 export const elById = (s: Slide, id: string) => s.els.find((e) => e.id === id);
 

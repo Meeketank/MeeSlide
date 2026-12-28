@@ -8,8 +8,13 @@ import { themeOf } from '../themes';
 const fontCache = new Map<string, Promise<string>>();
 const b64 = (buf: ArrayBuffer) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 
+/** Whether any character of the text is in a CSS unicode-range. Browsers rewrite the ranges ("U+0-FF"), so they are read, not matched as text. */
+export function inRange(range: string, text: string): boolean {
+  const rs = range.split(',').map((r) => { const [a, b] = r.trim().replace(/^U\+/i, '').split('-') as [string, string?]; return [parseInt(a.replace(/\?/g, '0'), 16), parseInt((b ?? a).replace(/\?/g, 'F'), 16)] as const; });
+  for (const ch of text) { const c = ch.codePointAt(0)!; if (rs.some(([a, b]) => c >= a && c <= b)) return true; } return false;
+}
 /** @font-face rules for the families a deck uses, with the font files inlined as data. */
-async function fontFaces(families: Set<string>): Promise<string> {
+async function fontFaces(families: Set<string>, text: string): Promise<string> {
   const out: Promise<string>[] = [];
   for (const sheet of [...document.styleSheets]) {
     let rules: CSSRuleList; try { rules = sheet.cssRules; } catch { continue; }
@@ -18,7 +23,7 @@ async function fontFaces(families: Set<string>): Promise<string> {
       const fam = r.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
       if (!families.has(fam)) continue;
       const ur = r.style.getPropertyValue('unicode-range');
-      if (ur && !/U\+0000-00FF|U\+0020/i.test(ur)) continue; // latin only keeps the file small; other scripts fall back to system fonts
+      if (ur && !inRange(ur, text)) continue; // only the scripts the slides use, to keep the file small
       const m = /url\(["']?([^"')]+)["']?\)/.exec(r.style.getPropertyValue('src')); if (!m) continue;
       const url = new URL(m[1]!, sheet.href ?? location.href).href;
       const key = url + '|' + r.style.getPropertyValue('font-weight') + r.style.getPropertyValue('font-style');
@@ -39,7 +44,7 @@ const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { cons
 
 /** Renders slides to canvases at `scale` (1 = deck size). */
 export async function slidesToCanvases(slides: Slide[], deck: Deck, scale = 1, transparent = false, onProgress?: (i: number) => void): Promise<HTMLCanvasElement[]> {
-  const faces = await fontFaces(familiesOf(slides, deck));
+  const faces = await fontFaces(familiesOf(slides, deck), 'a1' + [...new Set(JSON.stringify([slides.map((s) => s.els), deck.master?.els, deck.foot]))].join(''));
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0;pointer-events:none;'; document.body.append(host);
   const out: HTMLCanvasElement[] = [];
   try {
@@ -68,8 +73,7 @@ export async function slidesToCanvases(slides: Slide[], deck: Deck, scale = 1, t
 export const canvasBlob = (c: HTMLCanvasElement, type = 'image/png', q = 0.92) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture'))), type, q));
 
 /** One element as a transparent PNG (used for PowerPoint shapes that have no native equivalent). */
-export async function elementPng(e: El, deck: Deck, scale = 2): Promise<{ data: Uint8Array; w: number; h: number }> {
-  const pad = 40;
+export async function elementPng(e: El, deck: Deck, scale = 2, pad = PAD): Promise<{ data: Uint8Array; w: number; h: number }> {
   const tmp: Deck = { ...deck, w: Math.ceil(e.w + pad * 2), h: Math.ceil(e.h + pad * 2), slides: [] };
   const sl = newSlide({ els: [{ ...e, x: pad, y: pad, r: 0, op: e.op }], bg: { paint: null, fx: 'none' } });
   const [c] = await slidesToCanvases([sl], tmp, scale, true);

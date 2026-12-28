@@ -1,6 +1,6 @@
 // The right-hand panel: Design, Animate, Slide and Theme tabs.
 import type { El, ImageFilter, ShapeKind } from './model';
-import { SIZES, clone, newSlide, para } from './model';
+import { SIZES, clone, mediaBlobUrl, newSlide, para } from './model';
 import { h, ic, toast } from './dom';
 import { S, commit, on, select } from './store';
 import { align, addAnim, allRuns, applyLayout, deleteSelection, distribute, duplicateSelection, flip, matchSize, readImage, reorder, setBackgroundImage, setParaProps, setProps, toggleRun } from './actions';
@@ -70,7 +70,7 @@ export class Inspector {
       return;
     }
     const e = els[0]!, multi = els.length > 1;
-    b.append(h('div.selname', h('b', multi ? `${els.length} things selected` : e.name || ({ text: 'Text', shape: 'Shape', image: 'Picture', ill: 'Illustration', table: 'Table', chart: 'Chart', embed: 'Web page' })[e.k]),
+    b.append(h('div.selname', h('b', multi ? `${els.length} things selected` : e.name || ({ text: 'Text', shape: 'Shape', image: 'Picture', ill: 'Illustration', table: 'Table', chart: 'Chart', embed: 'Web page', media: e.vid ? 'Video' : 'Sound' })[e.k]),
       h('input.nm', { value: multi ? '' : e.name ?? '', placeholder: 'Name it', 'aria-label': 'Name', onchange: (ev: Event) => setProps({ name: (ev.target as HTMLInputElement).value }) })));
     b.append(this.arrange(els, multi));
     if (!multi) b.append(this.geometry(e));
@@ -82,8 +82,9 @@ export class Inspector {
     if (!multi && e.k === 'table') b.append(this.tableSec(e));
     if (!multi && e.k === 'chart') b.append(this.chartSec(e));
     if (!multi && e.k === 'embed') b.append(sec('Web page', h('input.wide', { value: e.url ?? '', placeholder: 'https://…', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^https:\/\//i.test(v)) { toast('Use an https:// address.', 'err'); return; } setProps({ url: v }); } }), h('p.hint', 'Videos, maps and sites that allow embedding play inside the slide while presenting.')));
+    if (!multi && e.k === 'media') b.append(this.mediaSec(e));
     b.append(this.effects(els, texty));
-    if (!multi && e.k !== 'embed') b.append(sec('Link', h('input.wide', { value: e.url ?? '', placeholder: 'https://… or #3 for slide 3', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^(https?:\/\/|mailto:|#\d+$)/i.test(v)) { toast('Links start with https://, mailto: or #slide number.', 'err'); return; } setProps({ url: v || undefined }); } }), h('p.hint', 'Click it while presenting to open it.')));
+    if (!multi && e.k !== 'embed' && e.k !== 'media') b.append(sec('Link', h('input.wide', { value: e.url ?? '', placeholder: 'https://… or #3 for slide 3', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^(https?:\/\/|mailto:|#\d+$)/i.test(v)) { toast('Links start with https://, mailto: or #slide number.', 'err'); return; } setProps({ url: v || undefined }); } }), h('p.hint', 'Click it while presenting to open it.')));
   }
   private arrange(els: El[], multi: boolean) {
     const btn = (i: string, t: string, f: () => void) => h('button.ib', { title: t, 'aria-label': t, onclick: f }, icon(i, 17));
@@ -147,6 +148,12 @@ export class Inspector {
         h('button.chip', { onclick: () => setProps({ glow: e.glow ? undefined : 'th:a2' }) }, e.glow ? 'Glow off' : 'Glow on')),
       e.glow ? colorBtn('Glow colour', e.glow, (c) => setProps({ glow: c })) : null,
       slider('Blur', e.blur ?? 0, 0, 30, 1, (v) => setProps({ blur: v }, 'blur'), 'px'));
+  }
+  private mediaSec(e: El) {
+    const p = e.play ?? {}, opt = (k: 'auto' | 'loop' | 'all' | 'hide', label: string) => h('label.chk', h('input', { type: 'checkbox', checked: !!p[k], onchange: (ev: Event) => setProps({ play: { ...(e.play ?? {}), [k]: (ev.target as HTMLInputElement).checked || undefined } }) }), label);
+    const m = h(e.vid ? 'video' : 'audio', { src: mediaBlobUrl(e.src), controls: true, preload: 'metadata', style: { width: '100%', borderRadius: '8px' } }) as HTMLElement;
+    return sec(e.vid ? 'Video' : 'Sound', m, opt('auto', 'Start by itself'), opt('loop', 'Repeat until stopped'), ...(e.vid ? [] : [opt('all', 'Keep playing on the next slides'), opt('hide', 'Hide the icon while presenting')]),
+      slider('Loudness', Math.round((p.vol ?? 1) * 100), 0, 100, 5, (v) => setProps({ play: { ...(e.play ?? {}), vol: v / 100 } }, 'vol'), '%'), h('p.hint', 'Without Start by itself, click it while presenting to play or pause.'));
   }
   private imageSec(e: El) {
     const f = e.filter ?? {}; const set = (k: keyof ImageFilter, v: number) => { const nf = { ...(e.filter ?? {}), [k]: v }; setProps({ filter: nf }, 'flt' + k); };
