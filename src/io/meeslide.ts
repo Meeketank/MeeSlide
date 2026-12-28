@@ -1,8 +1,7 @@
-// The .meeslide file: a zip with deck.json and the pictures, sealed so other programs cannot read it. Older unsealed zips still open.
+// The .meeslide file: a zip with deck.json and the pictures, so it opens in MeeSlide on any device.
 import JSZip from 'jszip';
 import type { Deck } from '../model';
 import { MEDIA, uid } from '../model';
-import { sealBlob, unsealBuf } from '../meeseal';
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/webm': 'weba', 'audio/wav': 'wav', 'audio/ogg': 'ogg' };
 const dataToBytes = (d: string) => { const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(d); if (!m) return null; const bin = m[2] ? atob(m[3]!) : decodeURIComponent(m[3]!); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { mime: m[1] ?? 'application/octet-stream', bytes: u }; };
@@ -15,10 +14,10 @@ export async function exportMeeSlide(deck: Deck): Promise<Blob> {
   const index: Record<string, string> = {};
   for (const id of used) { const d = MEDIA.get(id); const p = d ? dataToBytes(d) : null; if (!p) continue; const name = `media/${id}.${EXT[p.mime] ?? 'bin'}`; zip.file(name, p.bytes); index[id] = p.mime; }
   zip.file('media.json', JSON.stringify(index));
-  return sealBlob(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } }), 'application/x-meeslide');
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/x-meeslide', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
 export async function importMeeSlide(buf: ArrayBuffer): Promise<Deck> {
-  const zip = await JSZip.loadAsync(await unsealBuf(buf));
+  const zip = await JSZip.loadAsync(buf);
   const f = zip.file('deck.json'); if (!f) throw new Error('This is not a MeeSlide file (deck.json is missing).');
   const deck = JSON.parse(await f.async('string')) as Deck;
   if (deck.v !== 1 || !Array.isArray(deck.slides)) throw new Error('This MeeSlide file looks damaged.');
