@@ -18,6 +18,7 @@ export class Canvas {
   scale = 1; zoom: 'fit' | number = 'fit';
   editing: { id: string; node: HTMLElement } | null = null;
   grid = false; snapOn = true;
+  onZoom?: () => void;
   onEditState?: (editing: boolean) => void;
   private drag: null | { kind: 'move' | 'resize' | 'rotate' | 'marquee'; sx: number; sy: number; start: { id: string; x: number; y: number; w: number; h: number; r: number }[]; h?: [number, number]; moved: boolean; shift?: boolean; mq?: { x: number; y: number } } = null;
   private guides: { v?: number; h?: number }[] = [];
@@ -41,13 +42,13 @@ export class Canvas {
   fit() {
     if (!S.deck) return;
     const r = this.wrap.getBoundingClientRect(); if (!r.width) return;
-    const pad = innerWidth < 700 ? 12 : 40;
+    const pad = innerWidth < 700 ? 16 : 44;
     this.scale = this.zoom === 'fit' ? Math.max(0.1, Math.min((r.width - pad) / S.deck.w, (r.height - pad) / S.deck.h)) : this.zoom;
     this.box.style.width = S.deck.w * this.scale + 'px'; this.box.style.height = S.deck.h * this.scale + 'px';
     for (const n of [this.stage, this.ov]) { n.style.width = S.deck.w + 'px'; n.style.height = S.deck.h + 'px'; n.style.transform = `scale(${this.scale})`; }
     this.ov.style.setProperty('--inv', String(1 / this.scale));
     this.box.style.margin = `${Math.max(pad / 2, (r.height - S.deck.h * this.scale) / 2)}px auto`;
-    this.paintOv();
+    this.paintOv(); this.onZoom?.();
   }
   render() {
     if (!S.deck) return;

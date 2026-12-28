@@ -1,122 +1,255 @@
-// The ribbon: tabs of grouped, labelled commands (Home, Insert, Design, Transitions, Animations, Slide Show, Review, View).
-// Every button calls the same actions the side panel uses, so both stay in step.
-import { h, ic, svgIcon, toast } from './dom';
-import { S, commit, goSlide } from './store';
-import { addAnim, allRuns, applyLayout, copyFormat, copySelection, cutSelection, distribute, align, flip, groupSelection, pasteClip, pasteFormat, reorder, setParaProps, setProps, toggleRun, ungroupSelection, connectSelection, deleteSelection, duplicateSelection } from './actions';
-import { colorBtn, popover } from './ui';
-import { FONTS } from './inspector';
-import type { Inspector } from './inspector';
+// The ribbon: File menu plus Home, Insert, Draw, Design, Transitions, Animations, Slide Show, Review, View and Help.
+// Every button calls the same actions the side pane uses, so both stay in step.
+import { h, toast } from './dom';
+import { S, addSlide, commit, duplicateSlide, goSlide, on, select } from './store';
+import { addAnim, addShape, addText, align, allRuns, applyLayout, changeCase, clearFormatting, connectSelection, copyFormat, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, editTheme, flip, groupSelection, indent, pasteClip, pasteFormat, addImageFile, reorder, resetSlide, setBackgroundImage, setParaProps, setProps, toggleRun, ungroupSelection, useTheme } from './actions';
+import { closePops, colorMenu, modal, popover } from './ui';
+import { FONTS, TEXT_STYLES, type Inspector } from './inspector';
 import type { Canvas } from './canvas';
-import { THEMES, themeOf, col } from './themes';
-import { SHAPE_LIST, LINEAR } from './shapes';
-import { shapeSvg } from './render';
-import { newEl } from './model';
-import { FX, TRANSITIONS, previewSlide } from './anim';
-import { LAYOUTS } from './layouts';
-import type { LibTab } from './library';
-import { pen, setPen } from './draw';
+import { THEMES, col, paint, themeOf } from './themes';
+import { LINEAR, SHAPE_GROUPS } from './shapes';
+import { shapeSvg, thumb } from './render';
+import { SIZES, clone, newEl, newSlide, plain, type Anim, type El, type Paint, type ShapeKind, type Theme } from './model';
+import { EASES, FX, TRANSITIONS, fxById, previewSlide, type Fx } from './anim';
+import { slideFromLayout, untouched } from './layouts';
+import { layoutGallery } from './layoutpick';
+import { buildLibrary, type LibTab } from './library';
+import { isDrawing, pen, setTool, type Tool } from './draw';
 import { webPictures } from './webpics';
+import { DIAGRAMS, MAX_ITEMS, diagram, type DiagramKind } from './diagrams';
+import { fxIcon, icon, trIcon } from './icons';
+import { accessDialog, countDialog, footerDialog, linkDialog, objectList, symbolMenu } from './review';
+import { big, bind, col3, colour, fit, gallery, group, keepFitted, line, menu, menuBox, mini, row, rows, small, split, sync, type Item, type Opt } from './ribbonkit';
+import { exportAs } from './files';
 
-export interface RibbonApi { openLib: (t: LibTab, label: string) => void; pickPicture: () => void; insp: () => Inspector; cv: () => Canvas; present: (from: number, notes?: boolean) => void; find: () => void; comments: () => void; newSlide: (anchor: HTMLElement) => void; toggleNotes: () => void; master: () => void; settings: () => void; showPane: (tab: 'animate' | 'slide' | 'theme' | 'design') => void }
-
-const X: Record<string, string> = {
-  paste: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h4"/>', cut: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.5 16L18 3M16.5 16L6 3"/>', painter: '<rect x="4" y="3" width="13" height="6" rx="1.5"/><path d="M17 6h3v5h-9v4M11 15v6"/>',
-  sup: '<path d="M4 18l8-9M12 18L4 9M16 8l2-3h2.5a1.5 1.5 0 0 1 0 3L16 11h5"/>', sub: '<path d="M4 15l8-9M12 15L4 6M16 21l2-3h2.5a1.5 1.5 0 0 1 0 3L16 24h5"/>',
-  indent: '<path d="M4 6h16M12 10h8M12 14h8M4 18h16M4 9l3 3-3 3"/>', outdent: '<path d="M4 6h16M12 10h8M12 14h8M4 18h16M7 9l-3 3 3 3"/>', cols: '<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>',
-  find: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>', replace: '<path d="M4 8h12l-3-3M20 16H8l3 3"/>', select: '<path d="M5 3l12 9-5.5 1L14 19l-2.5 1-2.5-6-4 3z"/>', group: '<rect x="3" y="3" width="10" height="10" rx="1.5"/><rect x="11" y="11" width="10" height="10" rx="1.5"/>',
-  newslide: '<rect x="3" y="5" width="15" height="12" rx="1.5"/><path d="M19 3v6M16 6h6"/>', layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 9v11"/>', comment: '<path d="M4 5h16v11H9l-5 4z"/>', link: '<path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1"/>',
-  zoomin: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/>', zoomout: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', notes: '<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>', conn: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h9"/>',
-  fromstart: '<path d="M6 4l12 8-12 8z"/>', fromhere: '<path d="M4 4v16M9 4l11 8-11 8z"/>', presenter: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>', arrange: '<rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/>', master: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M8 8v13"/>',
-};
-const ri = (n: string, s = 22) => X[n] ? svgIcon(X[n]!, s) : ic(n, s);
-
-export function createRibbon(api: RibbonApi): HTMLElement {
-  const big = (icon: string, label: string, f: (b: HTMLElement) => void, title = label) => { const b = h('button.rb.big', { title, 'aria-label': label, onclick: () => f(b) }, ri(icon, 26), h('span', label)); return b; };
-  const small = (icon: string, label: string, f: (b: HTMLElement) => void, title = label) => { const b = h('button.rb.sm', { title, 'aria-label': label, onclick: () => f(b) }, ri(icon, 16), h('span', label)); return b; };
-  const mini = (icon: string, title: string, f: (b: HTMLElement) => void) => { const b = h('button.rb.mini', { title, 'aria-label': title, onclick: () => f(b) }, ri(icon, 17)); return b; };
-  const grp = (name: string, ...kids: (Node | null)[]) => h('div.rg', h('div.rgb', ...kids), h('div.rgn', name));
-  const stack = (...k: Node[]) => h('div.rstack', ...k);
-  const row = (...k: Node[]) => h('div.rrow', ...k);
-  const sel = () => S.els();
-  const cur = () => sel().find((e) => e.paras) ?? sel()[0];
-  const drop = (a: HTMLElement, items: [string, () => void][]) => popover(a, h('div.menu', ...items.map(([l, f]) => h('button.mi', { onclick: () => { document.querySelectorAll('.pop').forEach((p) => p.remove()); f(); } }, h('span', l)))), { w: 220 });
-  const act = (f: () => void) => () => { if (!sel().length && !api.cv().editing) { toast('Click something on the slide first.'); return; } f(); };
-  const edit = (cmd: string, fallback: () => void) => () => { if (api.cv().editing && api.cv().hasSel()) api.cv().exec(cmd); else act(fallback)(); };
-
-  // ---- Home
-  const fontSel = h('select.rfont', { 'aria-label': 'Font', onchange: (ev: Event) => { const v = (ev.target as HTMLSelectElement).value; if (api.cv().hasSel() && v !== 'body' && v !== 'head') api.cv().exec('fontName', v); else act(() => setProps({ font: v }))(); } }, ...FONTS.map((f) => h('option', { value: f.v }, f.label)));
-  const sizeIn = h('input.rsize', { type: 'number', min: 6, max: 400, 'aria-label': 'Font size', placeholder: '32', onchange: () => api.insp().setSize(Number(sizeIn.value) || 32) });
-  const step = (d: number) => api.insp().setSize((Number(sizeIn.value) || Math.round(cur()?.size ?? 32)) + d);
-  const shapesRow = h('div.rshapes', ...SHAPE_LIST.slice(0, 12).map((s) => { const el = newEl('shape', { shape: s.k, w: 22, h: LINEAR.has(s.k) ? 8 : 22, fill: LINEAR.has(s.k) ? null : '#6b7090', stroke: LINEAR.has(s.k) ? { c: '#6b7090', w: 3 } : null }); const b = h('button.rb.shp', { title: s.label, 'aria-label': s.label, onclick: () => void import('./actions').then((m) => m.addShape(s.k)) }); b.innerHTML = shapeSvg(el, themeOf(S.deck)); return b; }));
-  const home = h('div.rpanel', { 'data-t': 'Home' },
-    grp('Clipboard', big('paste', 'Paste', () => { if (!pasteClip()) toast('Copy something first, or press Ctrl+V.'); }), stack(small('cut', 'Cut', act(cutSelection)), small('copy', 'Copy', act(copySelection)), small('painter', 'Format painter', () => { if (copyFormat()) toast('Format copied. Click another object, then Paste format.'); else toast('Click an object first.'); }), small('painter', 'Paste format', () => { if (!pasteFormat()) toast('Copy a format first.'); }))),
-    grp('Slides', big('newslide', 'New slide', (b) => api.newSlide(b)), stack(small('layout', 'Layout', (b) => drop(b, LAYOUTS.map((l) => [l.name, () => applyLayout(l.id)] as [string, () => void]))))),
-    grp('Font', row(fontSel, sizeIn, mini('up', 'Bigger text', () => step(4)), mini('down', 'Smaller text', () => step(-4))),
-      row(mini('bold', 'Bold (Ctrl+B)', edit('bold', () => toggleRun('b'))), mini('italic', 'Italic (Ctrl+I)', edit('italic', () => toggleRun('i'))), mini('underline', 'Underline (Ctrl+U)', edit('underline', () => toggleRun('u'))), mini('strike', 'Strikethrough', edit('strikeThrough', () => toggleRun('s'))), mini('sup', 'Superscript', () => api.insp().script('sup')), mini('sub', 'Subscript', () => api.insp().script('sub')),
-        colorBtn('Text colour', cur()?.color ?? 'th:text', (c) => { if (api.cv().hasSel()) api.cv().exec('foreColor', col(c, themeOf(S.deck)).slice(0, 7)); else act(() => setProps({ color: c }))(); }),
-        colorBtn('Highlight', undefined, (c) => { if (api.cv().hasSel()) api.cv().exec('hiliteColor', col(c, themeOf(S.deck)).slice(0, 7)); else act(() => { sel().forEach((e) => allRuns(e).forEach((r) => { r.hl = c; })); commit(); })(); }))),
-    grp('Paragraph', row(mini('list', 'Bullets', act(() => setParaProps({ bul: 'dot' }))), mini('listn', 'Numbering', act(() => setParaProps({ bul: 'num' }))), mini('outdent', 'Decrease indent', act(() => { sel().forEach((e) => e.paras?.forEach((p) => { p.lvl = Math.max(0, (p.lvl ?? 0) - 1); })); commit('lvl'); })), mini('indent', 'Increase indent', act(() => { sel().forEach((e) => e.paras?.forEach((p) => { p.lvl = Math.min(5, (p.lvl ?? 0) + 1); })); commit('lvl'); })), mini('cols', 'Columns', (b) => drop(b, [1, 2, 3, 4].map((n) => [n + (n === 1 ? ' column' : ' columns'), () => act(() => setProps({ cols: n }, 'cols'))()] as [string, () => void])))),
-      row(mini('alignl', 'Align left', edit('justifyLeft', () => setParaProps({ al: 'l' }))), mini('alignc', 'Centre', edit('justifyCenter', () => setParaProps({ al: 'c' }))), mini('alignr', 'Align right', edit('justifyRight', () => setParaProps({ al: 'r' }))), mini('alignj', 'Justify', edit('justifyFull', () => setParaProps({ al: 'j' }))))),
-    grp('Drawing', shapesRow, small('shape', 'All shapes', () => api.openLib('shapes', 'Shapes')), h('div.rrow', small('arrange', 'Arrange', (b) => drop(b, [['Bring to front', () => reorder('front')], ['Send to back', () => reorder('back')], ['Forward', () => reorder('forward')], ['Backward', () => reorder('backward')], ['Group', groupSelection], ['Ungroup', ungroupSelection], ['Align left', () => align('l')], ['Align centre', () => align('c')], ['Align right', () => align('r')], ['Distribute across', () => distribute('h')], ['Flip horizontal', () => flip('x')], ['Flip vertical', () => flip('y')]] as [string, () => void][])),
-      colorBtn('Shape fill', undefined, (c) => act(() => setProps({ fill: c }, 'fill'))(), { none: true }), colorBtn('Shape outline', undefined, (c) => act(() => setProps({ stroke: c ? { c, w: 4 } : null }, 'stroke'))(), { none: true }), mini('conn', 'Connect two selected objects', () => { if (!connectSelection()) toast('Select two objects with Shift first.'); }))),
-    grp('Editing', stack(mini('find', 'Find (Ctrl+F)', api.find), mini('replace', 'Replace', api.find), mini('select', 'Select all', () => import('./store').then((m) => m.select(S.slide.els.filter((e) => !e.hide).map((e) => e.id)))), mini('trash', 'Delete', act(deleteSelection)))));
-
-  // ---- Insert
-  const insert = h('div.rpanel', { 'data-t': 'Insert' },
-    grp('Slides', big('newslide', 'New slide', (b) => api.newSlide(b))),
-    grp('Tables', big('table', 'Table', () => api.openLib('tables', 'Table'))),
-    grp('Images', big('image', 'Picture', api.pickPicture), big('cloud', 'Online pictures', webPictures), big('magic', 'Animated art', () => api.openLib('art', 'Animated illustrations')), big('sticker', 'Stickers', () => api.openLib('stickers', 'Stickers and emoji'))),
-    grp('Illustrations', big('shape', 'Shapes', () => api.openLib('shapes', 'Shapes')), big('chart', 'Chart', () => api.openLib('charts', 'Charts'))),
-    grp('Media', big('embed', 'Video or web', () => api.openLib('more', 'Pictures, video and web'))),
-    grp('Text', big('text', 'Text and styles', () => api.openLib('text', 'Text')), big('link', 'Link', () => { api.showPane('design'); toast('Pick an object, then type the link in the panel on the right.'); })),
-    grp('Comments', big('comment', 'Comment', api.comments)));
-
-  // ---- Design
-  const design = h('div.rpanel', { 'data-t': 'Design' },
-    grp('Themes', h('div.rthemes', ...THEMES.map((t) => h('button.rtheme' + (S.deck?.theme === t.id ? '.on' : ''), { title: t.name + ': ' + t.mood, 'aria-label': t.name, style: { background: !t.bg ? '#fff' : typeof t.bg === 'string' ? t.bg : `linear-gradient(${t.bg.a}deg,${t.bg.g.join(',')})` }, onclick: () => { S.deck.theme = t.id; S.deck.customTheme = null; commit(); } }, h('i', { style: { background: t.c.a1 } }), h('i', { style: { background: t.c.a2 } }), h('i', { style: { background: t.c.a3 } }))))),
-    grp('Customize', big('sliders', 'Slide size', api.settings), big('palette', 'Colours and fonts', () => api.showPane('theme')), big('image', 'Background', () => api.showPane('slide')), big('master', 'Slide master', api.master)));
-
-  // ---- Transitions
-  const trTab = h('div.rpanel', { 'data-t': 'Transitions' },
-    grp('Preview', big('play', 'Preview', () => void api.insp().tryTransition())),
-    grp('Transition to this slide', h('div.rgal', ...TRANSITIONS.map((t) => h('button.rb.gal', { title: t.label, onclick: () => { S.slide.tr = { ...S.slide.tr, fx: t.id, dir: t.dirs ? S.slide.tr.dir ?? 'l' : undefined }; commit(); } }, h('span.e', t.emoji), h('span', t.label))))),
-    grp('Timing', big('film', 'Apply to all', () => { const t = S.slide.tr; S.deck.slides.forEach((s) => { s.tr = { ...t }; }); commit(); toast('Same transition on every slide.'); }), big('sliders', 'More options', () => api.showPane('slide'))));
-
-  // ---- Animations
-  const anTab = h('div.rpanel', { 'data-t': 'Animations' },
-    grp('Preview', big('play', 'Preview', () => { const c = api.cv(); c.stopEdit(); c.render(); if (c.slideEl) void previewSlide(c.slideEl, S.slide); })),
-    grp('Animation', h('div.rgal', ...FX.map((f) => h('button.rb.gal', { title: f.kind === 'in' ? 'Entrance: ' + f.label : f.kind === 'out' ? 'Exit: ' + f.label : 'Emphasis: ' + f.label, onclick: () => { if (!S.sel.length) { toast('Click an object first.'); return; } addAnim(f.id); } }, h('span.e', f.emoji), h('span', f.label))))),
-    grp('Advanced', big('fx', 'Animation pane', () => api.showPane('animate'))));
-
-  // ---- Draw
-  const penBtn = big('pencil', 'Pen', () => { setPen(api.cv(), !pen.on); penBtn.classList.toggle('on', pen.on); });
-  const hlBtn = big('pencil', 'Highlighter', () => { pen.hl = !pen.hl; hlBtn.classList.toggle('on', pen.hl); if (!pen.on) { setPen(api.cv(), true); penBtn.classList.add('on'); } });
-  const draw = h('div.rpanel', { 'data-t': 'Draw' },
-    grp('Tools', penBtn, hlBtn, big('eyeoff', 'Stop drawing', () => { setPen(api.cv(), false); penBtn.classList.remove('on'); })),
-    grp('Pen', colorBtn('Pen colour', pen.color, (c) => { pen.color = col(c, themeOf(S.deck)).slice(0, 7); }), h('label.rwidth', 'Thickness ', h('input', { type: 'range', min: 2, max: 30, value: String(pen.w), 'aria-label': 'Pen thickness', oninput: (e: Event) => { pen.w = Number((e.target as HTMLInputElement).value); } }))),
-    grp('Shapes', shapesRow.cloneNode(true) as HTMLElement),
-    grp('Convert', big('trash', 'Delete selected', act(deleteSelection))));
-
-  // ---- Slide Show / Review / View
-  const show = h('div.rpanel', { 'data-t': 'Slide Show' },
-    grp('Start slide show', big('fromstart', 'From beginning', () => api.present(0)), big('fromhere', 'From current slide', () => api.present(S.cur)), big('presenter', 'With notes', () => api.present(S.cur, true))),
-    grp('Set up', big('eyeoff', 'Hide slide', () => { S.slide.hide = !S.slide.hide; commit(); })));
-  const review = h('div.rpanel', { 'data-t': 'Review' },
-    grp('Comments', big('comment', 'Comments', api.comments)), grp('Notes', big('notes', 'Notes', api.toggleNotes)), grp('Proofing', big('text', 'Spelling', () => toast('Misspelled words are underlined while you type. Right-click one to fix it.'))), grp('Find', big('find', 'Find and replace', api.find)));
-  const view = h('div.rpanel', { 'data-t': 'View' },
-    grp('Zoom', big('zoomin', 'Zoom in', () => { const c = api.cv(); c.setZoom((typeof c.zoom === 'number' ? c.zoom : 0.67) * 1.2); }), big('zoomout', 'Zoom out', () => { const c = api.cv(); c.setZoom((typeof c.zoom === 'number' ? c.zoom : 0.67) / 1.2); }), big('fit', 'Fit to window', () => api.cv().setZoom('fit'))),
-    grp('Show', big('grid', 'Gridlines', () => { const c = api.cv(); c.grid = !c.grid; c.render(); }), big('notes', 'Notes', api.toggleNotes)),
-    grp('Master', big('master', 'Slide master', api.master)));
-
-  const tabs: [string, HTMLElement][] = [['Home', home], ['Insert', insert], ['Draw', draw], ['Design', design], ['Transitions', trTab], ['Animations', anTab], ['Slide Show', show], ['Review', review], ['View', view]];
-  const strip = h('div.rtabs', { role: 'tablist' });
-  const body = h('div.rbody');
-  const open = (name: string) => { strip.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === name)); body.replaceChildren(tabs.find((t) => t[0] === name)![1]); localStorage.setItem('meeslide.tab', name); };
-  tabs.forEach(([n]) => strip.append(h('button.rtab', { role: 'tab', onclick: () => open(n) }, n)));
-  const wrap = h('div.ribbon', strip, body);
-  open(localStorage.getItem('meeslide.tab') && tabs.some((t) => t[0] === localStorage.getItem('meeslide.tab')) ? localStorage.getItem('meeslide.tab')! : 'Home');
-  // keep the font and size boxes in step with the selection
-  document.addEventListener('selectionchange', () => { const e = cur(); if (e) { sizeIn.value = String(Math.round(e.size ?? 32)); fontSel.value = e.font ?? 'body'; } });
-  void goSlide; void duplicateSelection;
-  return wrap;
+export interface RibbonApi {
+  insp: () => Inspector; cv: () => Canvas; pickPicture: () => void; present: (from: number, notes?: boolean, loop?: boolean) => void; find: () => void; comments: () => void;
+  master: () => void; outline: () => void; shortcuts: () => void; fileMenu: (b: HTMLElement) => void; showPane: (tab: Inspector['tab']) => void;
+  view: Record<'notes' | 'pane' | 'slides' | 'sorter', { on: () => boolean; toggle: () => void }>;
 }
+
+const SIZE_STEPS = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96, 120, 160, 200];
+const cssOf = (p: Paint, t: Theme) => paint(p, t);
+export const arrangeItems = (): Item[] => {
+  const n = S.els().length, none = !n;
+  return ['Order', { icon: 'front', label: 'Bring to front', sub: 'Ctrl+Shift+]', off: none, f: () => reorder('front') }, { icon: 'back', label: 'Send to back', sub: 'Ctrl+Shift+[', off: none, f: () => reorder('back') }, { icon: 'forward', label: 'Bring forward', sub: 'Ctrl+]', off: none, f: () => reorder('forward') }, { icon: 'backward', label: 'Send backward', sub: 'Ctrl+[', off: none, f: () => reorder('backward') },
+    'Group', { icon: 'group', label: 'Group', sub: 'Ctrl+G', off: n < 2, f: groupSelection }, { icon: 'ungroup', label: 'Ungroup', sub: 'Ctrl+Shift+G', off: !S.els().some((e) => e.grp), f: ungroupSelection }, { icon: 'connect', label: 'Connect with an arrow', sub: 'Ctrl+Shift+L', off: n !== 2, f: () => { connectSelection(); } }];
+};
+export const alignItems = (): Item[] => {
+  const n = S.els().length, none = !n;
+  return [n > 1 ? 'Line up with each other' : 'Line up on the slide', ...([['oleft', 'Left', 'l'], ['ocentre', 'Centre', 'c'], ['oright', 'Right', 'r'], ['otop', 'Top', 't'], ['omiddle', 'Middle', 'm'], ['obottom', 'Bottom', 'b']] as const).map(([i, l, a]) => ({ icon: i, label: l, off: none, f: () => align(a) })),
+    'Space out', { icon: 'disth', label: 'Evenly across', off: n < 3, f: () => distribute('h') }, { icon: 'distv', label: 'Evenly down', off: n < 3, f: () => distribute('v') }];
+};
+const turnItems = (): Item[] => { const none = !S.els().length, turn = (d: number) => () => { S.els().forEach((e) => { e.r = (e.r + d + 360) % 360; }); commit(); }; return [{ icon: 'rotate', label: 'Turn right 90°', off: none, f: turn(90) }, { icon: 'undo', label: 'Turn left 90°', off: none, f: turn(-90) }, { icon: 'fliph', label: 'Flip left to right', off: none, f: () => flip('x') }, { icon: 'flipv', label: 'Flip top to bottom', off: none, f: () => flip('y') }]; };
+
+export function createRibbon(api: RibbonApi, right: Node[]): { root: HTMLElement; sync: () => void } {
+  const cv = () => api.cv(), t = () => themeOf(S.deck);
+  const texts = () => S.els().filter((e) => e.k === 'text' || e.k === 'shape'), cur = () => texts()[0];
+  /** Applies something to the whole text box, also while its text is being typed. */
+  const whole = (f: () => void) => { const id = cv().editing?.id; if (id) cv().stopEdit(); f(); if (id) cv().startEdit(id, false); };
+  const para = (p: Parameters<typeof setParaProps>[0]) => whole(() => setParaProps(p));
+  const lib = (tab: LibTab) => (b: HTMLElement) => { popover(b, buildLibrary(tab, closePops), { w: 340 }); };
+
+  // ================================================================ Home
+  const paste = async () => {
+    if (pasteClip()) return;
+    try {
+      for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => x.startsWith('image/')); if (ty) { await addImageFile(await it.getType(ty)); return; } }
+      const s = (await navigator.clipboard.readText()).trim(); if (s) { addText(s.slice(0, 2000), { w: 640, h: Math.min(500, 60 + s.split('\n').length * 50) }); return; }
+    } catch { /* the browser said no */ }
+    toast('Nothing to paste yet. For things copied outside MeeSlide press Ctrl+V.');
+  };
+  let painting = false;
+  const stopPaint = () => { painting = false; document.body.classList.remove('painting'); sync(); };
+  on('sel', () => { if (painting && S.sel.length) { pasteFormat(); stopPaint(); } }); on('slide', () => { if (painting) sync(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (painting) stopPaint(); if (pen.tool) use(null); } });
+  const clip = group('Clipboard', { icon: 'paste', keep: 5 },
+    split2('paste', 'Paste', () => void paste(), (b) => menu(b, [{ icon: 'paste', label: 'Paste', sub: 'Ctrl+V', f: () => void paste() }, { icon: 'copy', label: 'Duplicate', sub: 'Ctrl+D', off: !S.sel.length, f: duplicateSelection }, { icon: 'painter', label: 'Paste format only', sub: 'Ctrl+Shift+V', off: !S.sel.length, f: () => { if (!pasteFormat()) toast('Copy a format first.'); } }])),
+    col3(mini('cut', 'Cut', cutSelection, { tip: 'Cut (Ctrl+X)', need: 'sel' }), mini('copy', 'Copy', () => { copySelection(); sync(); }, { tip: 'Copy (Ctrl+C)', need: 'sel' }), mini('painter', 'Format painter', () => { if (painting) { stopPaint(); return; } if (copyFormat()) { select([]); painting = true; document.body.classList.add('painting'); toast('Now click the object that should look the same.'); sync(); } }, { tip: 'Format painter: copy the look of one object to another', on: () => painting })));
+  const painterB = clip.querySelector<HTMLElement>('[aria-label="Format painter"]')!; bind(() => painterB.toggleAttribute('disabled', !S.sel.length && !painting));
+  const newSlideMenu = (b: HTMLElement) => { popover(b, h('div', layoutGallery((id) => addSlide(slideFromLayout(id, S.deck))), menuBox(['-', { icon: 'copy', label: 'Duplicate this slide', sub: 'Ctrl+Shift+D', f: () => duplicateSlide() }, { icon: 'notes', label: 'Slides from an outline…', f: api.outline }])), { w: 'auto' }); };
+  const newSlideB = () => split2('newslide', 'New slide', () => addSlide(slideFromLayout(S.deck.slides.length ? 'content' : 'title', S.deck)), newSlideMenu);
+  const sectionMenu = (b: HTMLElement) => { const s = S.slide; menu(b, [{ icon: 'section', label: s.sec ? 'Rename section…' : 'Add section here…', f: () => sectionDialog() }, { icon: 'trash', label: 'Remove this section', off: !s.sec, f: () => { delete s.sec; commit(); } }, { icon: 'wipe', label: 'Remove all sections', off: !S.deck.slides.some((x) => x.sec), f: () => { S.deck.slides.forEach((x) => { delete x.sec; }); commit(); } }]); };
+  const slides = group('Slides', { icon: 'newslide', keep: 7, compact: true }, newSlideB(), col3(small('layout', 'Layout', (b) => popover(b, layoutGallery(applyLayout, S.slide.layout), { w: 'auto' }), { menu: true, tip: 'Change this slide to another layout' }), small('reset', 'Reset', () => { if (resetSlide()) toast('Layout pieces are back in place.'); else toast('This slide was not made from a layout.'); }, { tip: 'Put the layout pieces back where they belong' }), small('section', 'Section', sectionMenu, { menu: true })));
+
+  const fontName = h('span'), fontB = h('button.rcombo.font', { type: 'button', title: 'Font', 'aria-label': 'Font', 'aria-haspopup': 'menu', onclick: () => menu(fontB, ['Theme fonts', ...FONTS.slice(0, 2).map(fontItem), 'All fonts', ...FONTS.slice(2).map(fontItem)]) }, fontName, icon('chev', 10));
+  function fontItem(f: { v: string; label: string }): Item { const fam = f.v === 'head' ? t().head : f.v === 'body' ? t().body : f.v; return { label: f.label, style: { fontFamily: `'${fam}'`, fontSize: '15px' }, on: (cur()?.font ?? 'body') === f.v, f: () => { if (cv().hasSel() && f.v !== 'body' && f.v !== 'head') cv().exec('fontName', f.v); else whole(() => setProps({ font: f.v })); } }; }
+  const setSize = (n: number) => { n = Math.max(6, Math.min(400, Math.round(n))); if (cv().hasSel()) cv().setSize(n); else whole(() => setProps({ size: n }, 'size')); };
+  const sizeIn = h('input', { type: 'text', inputMode: 'numeric', 'aria-label': 'Text size', title: 'Text size', onchange: () => { const n = Number(sizeIn.value); if (n) setSize(n); else sync(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') sizeIn.blur(); } });
+  const sizeB = h('div.rcombo.size', sizeIn, h('button', { type: 'button', title: 'Text sizes', 'aria-label': 'Text sizes', onclick: () => menu(sizeB, SIZE_STEPS.map((n) => ({ label: String(n), on: n === Math.round(cur()?.size ?? 32), f: () => setSize(n) }))) }, icon('chev', 10)));
+  bind(() => {
+    const e = cur(), off = !e; fontB.toggleAttribute('disabled', off); sizeB.classList.toggle('off', off); sizeB.querySelectorAll('input,button').forEach((x) => x.toggleAttribute('disabled', off));
+    fontName.textContent = e ? (FONTS.find((f) => f.v === (e.font ?? 'body'))?.label ?? e.font!).replace(/ \(.*/, '') : ''; if (document.activeElement !== sizeIn) sizeIn.value = e ? String(Math.round(e.size ?? 32)) : '';
+  });
+  const step = (d: 1 | -1) => () => { const n = Math.round(Number(sizeIn.value) || 32); setSize(d > 0 ? SIZE_STEPS.find((x) => x > n) ?? n + 20 : [...SIZE_STEPS].reverse().find((x) => x < n) ?? n - 1); };
+  const runs = () => texts().flatMap(allRuns);
+  const style = (ic: string, label: string, keys: string, cmd: string, k: 'b' | 'i' | 'u' | 's') => mini(ic, label, () => { if (cv().editing) cv().exec(cmd); else toggleRun(k); sync(); }, { tip: `${label}${keys}`, need: 'text', on: () => (cv().editing ? document.queryCommandState(cmd) : runs().length > 0 && runs().every((r) => r[k])) });
+  const script = (v: 'sup' | 'sub', label: string) => mini(v, label, () => api.insp().script(v), { need: 'text', on: () => !cv().editing && runs().length > 0 && runs().every((r) => r.v === v) });
+  const hex = (c: string) => col(c, t()).slice(0, 7);
+  const font = group('Font', { icon: 'fonts', keep: 9, launch: ['More text options', () => pane('Text')] }, rows(
+    row(h('div.rcombos', fontB, sizeB), mini('bigger', 'Bigger text', step(1), { tip: 'Bigger text (Ctrl+Shift+>)', need: 'text' }), mini('smaller', 'Smaller text', step(-1), { tip: 'Smaller text (Ctrl+Shift+<)', need: 'text' }), line(), mini('clearfmt', 'Clear formatting', () => { if (cv().hasSel()) cv().exec('removeFormat'); else whole(clearFormatting); }, { need: 'text' })),
+    row(style('bold', 'Bold', ' (Ctrl+B)', 'bold', 'b'), style('italic', 'Italic', ' (Ctrl+I)', 'italic', 'i'), style('underline', 'Underline', ' (Ctrl+U)', 'underline', 'u'), mini('shadow', 'Text shadow', () => { const has = texts().every((e) => e.tshadow); whole(() => setProps({ tshadow: has ? null : { x: 3, y: 4, b: 6, c: 'rgba(0,0,0,.45)' } })); }, { need: 'text', on: () => texts().length > 0 && texts().every((e) => e.tshadow) }), style('strike', 'Strikethrough', '', 'strikeThrough', 's'), script('sup', 'Superscript'), script('sub', 'Subscript'),
+      mini('spacing', 'Letter spacing', (b) => menu(b, ([['Very tight', -0.05], ['Tight', -0.025], ['Normal', 0], ['Loose', 0.05], ['Very loose', 0.12]] as const).map(([l, v]) => ({ label: l, on: (cur()?.ls ?? 0) === v, style: { letterSpacing: v + 'em' }, f: () => whole(() => setProps({ ls: v })) }))), { need: 'text', menu: true }),
+      mini('case', 'Change case', (b) => menu(b, ([['Sentence case.', 'sentence'], ['lowercase', 'lower'], ['UPPERCASE', 'upper'], ['Capitalise Each Word', 'title'], ['tOGGLE cASE', 'toggle']] as const).map(([l, v]) => ({ label: l, f: () => whole(() => changeCase(v)) }))), { need: 'text', menu: true }), line(),
+      colour('highlight', 'Highlight', '#ffe45c', (c) => { if (cv().editing) cv().exec('hiliteColor', c ? hex(c) : 'transparent'); else { runs().forEach((r) => { if (c) r.hl = c; else delete r.hl; }); commit(); } }, { need: 'text', none: 'No highlight' }),
+      colour('fontcolor', 'Text colour', '#e0312e', (c) => { if (cv().hasSel()) cv().exec('foreColor', hex(c)); else whole(() => { runs().forEach((r) => { delete r.c; }); texts().forEach((e) => { delete e.tgrad; }); setProps({ color: c }); }); }, { need: 'text' }))));
+
+  const bul = () => cur()?.paras?.[0]?.bul ?? null;
+  const setBul = (b: 'dot' | 'dash' | 'check' | 'num' | null) => para({ bul: b });
+  const vAlign: [string, string, 't' | 'm' | 'b'][] = [['vtop', 'Top', 't'], ['vmid', 'Middle', 'm'], ['vbot', 'Bottom', 'b']];
+  const al = (ic: string, label: string, keys: string, cmd: string, a: 'l' | 'c' | 'r' | 'j') => mini(ic, label, () => { if (cv().editing) cv().exec(cmd); else setParaProps({ al: a }); sync(); }, { tip: `${label} (${keys})`, need: 'text', on: () => (cv().editing ? document.queryCommandState(cmd) : !!cur()?.paras && cur()!.paras!.every((p) => (p.al ?? 'l') === a)) });
+  const paragraph = group('Paragraph', { icon: 'alignl', keep: 8, compact: true, launch: ['More paragraph options', () => pane('Text')] }, rows(
+    row(split('bullets', 'Bullets', () => setBul(bul() === 'dot' ? null : 'dot'), (b) => menu(b, ([['None', null], ['•  Round', 'dot'], ['–  Dash', 'dash'], ['✓  Tick', 'check']] as const).map(([l, v]) => ({ label: l, on: bul() === v, f: () => setBul(v) }))), { need: 'text', on: () => ['dot', 'dash', 'check'].includes(bul() ?? '') }), mini('numbers', 'Numbering', () => setBul(bul() === 'num' ? null : 'num'), { need: 'text', on: () => bul() === 'num' }), line(),
+      mini('outdent', 'Decrease indent', () => whole(() => indent(-1)), { need: 'text' }), mini('indent', 'Increase indent', () => whole(() => indent(1)), { need: 'text' }), line(),
+      mini('linespace', 'Line spacing', (b) => menu(b, [0.9, 1, 1.2, 1.5, 2, 2.4].map((v) => ({ label: v.toFixed(1), on: (cur()?.lh ?? 1.2) === v, f: () => whole(() => setProps({ lh: v })) }))), { need: 'text', menu: true })),
+    row(al('alignl', 'Align left', 'Ctrl+L', 'justifyLeft', 'l'), al('alignc', 'Centre', 'Ctrl+E', 'justifyCenter', 'c'), al('alignr', 'Align right', 'Ctrl+R', 'justifyRight', 'r'), al('alignj', 'Justify', 'Ctrl+J', 'justifyFull', 'j'), line(), mini('columns', 'Columns', (b) => menu(b, [1, 2, 3, 4].map((n) => ({ label: n === 1 ? 'One column' : `${n} columns`, on: (cur()?.cols ?? 1) === n, f: () => whole(() => setProps({ cols: n })) }))), { need: 'text', menu: true }))),
+    col3(small('textdir', 'Text direction', (b) => menu(b, ([['Across', undefined], ['Sideways, reading down', 'down'], ['Sideways, reading up', 'up']] as const).map(([l, v]) => ({ label: l, on: cur()?.tdir === v, f: () => whole(() => setProps({ tdir: v })) }))), { need: 'text', menu: true }),
+      small('valign', 'Align text', (b) => menu(b, vAlign.map(([i, l, v]) => ({ icon: i, label: l, on: (cur()?.va ?? (cur()?.k === 'shape' ? 'm' : 't')) === v, f: () => whole(() => setProps({ va: v })) }))), { need: 'text', menu: true }), small('smartart', 'Make a diagram', (b) => diagramMenu(b, true), { need: 'text', menu: true, tip: 'Turn each line of this text into a diagram' })));
+
+  const shapeBtn = (s: { k: ShapeKind; label: string }, px = 18) => {
+    const lin = LINEAR.has(s.k), flat = lin && ['line', 'arrowline', 'arrowboth', 'squiggle'].includes(s.k);
+    const b = h('button.rb.shp', { type: 'button', title: s.label, 'aria-label': s.label, onclick: () => { cv().stopEdit(); addShape(s.k); if (b.closest('.pop')) closePops(); } });
+    b.innerHTML = shapeSvg(newEl('shape', { shape: s.k, w: px, h: flat ? 8 : s.k === 'rect' || s.k === 'round' || s.k === 'pill' ? px * 0.76 : px, rad: s.k === 'round' ? 4 : undefined, fill: null, stroke: { c: 'currentColor', w: 1.3 } }), t()); return b;
+  };
+  const shapeMenu = (b: HTMLElement) => { popover(b, h('div.shapemenu', ...SHAPE_GROUPS.map((g) => h('div', h('div.mh', g.name), h('div.shgrid', ...g.items.map((s) => shapeBtn(s, 22)))))), { w: 342 }); };
+  const textBoxBtn = () => { const b = h('button.rb.shp', { type: 'button', title: 'Text box', 'aria-label': 'Text box', onclick: () => { cv().stopEdit(); addText(); } }, icon('textbox', 20)); return b; };
+  const FIRST: ShapeKind[] = ['line', 'arrowline', 'rect', 'round', 'ellipse', 'triangle', 'diamond', 'elbow', 'elbowarrow', 'arrow', 'arrowd', 'chevron', 'star', 'bubble', 'curve', 'arc', 'bracel', 'bracer', 'hexagon', 'heart', 'cloud'];
+  const inOrder = () => { const all = SHAPE_GROUPS.flatMap((g) => g.items); return [...FIRST.map((k) => all.find((s) => s.k === k)!), ...all.filter((s) => !FIRST.includes(s.k))]; };
+  const shapeGal = (min: number) => gallery([textBoxBtn(), ...inOrder().map((s) => shapeBtn(s))], { cell: [26, 24], rows: 3, min, label: 'Shapes', more: shapeMenu });
+  const quickStyles = (b: HTMLElement) => {
+    const acc = ['th:a1', 'th:a2', 'th:a3', 'th:a4', 'th:a5'], soft: El['shadow'] = { x: 0, y: 8, b: 18, c: 'rgba(0,0,0,.35)' };
+    const kinds: [string, (c: string, i: number) => Partial<El>][] = [['Outline', (c) => ({ fill: null, stroke: { c, w: 4 }, color: 'th:text' })], ['Solid', (c) => ({ fill: c, stroke: null, color: '#ffffff' })], ['Soft', (c) => ({ fill: 'th:card', stroke: { c, w: 2 }, color: 'th:text' })], ['Gradient', (c, i) => ({ fill: { g: [c, acc[(i + 1) % 5]!], a: 135 }, stroke: null, color: '#ffffff' })], ['Raised', (c) => ({ fill: c, stroke: { c: '#ffffff', w: 3 }, shadow: soft, color: '#ffffff' })]];
+    popover(b, h('div.qs', ...kinds.flatMap(([n, f]) => acc.map((c, i) => { const p = { shadow: null, ...f(c, i) }; return h('button.qsb', { type: 'button', title: `${n}, accent ${i + 1}`, 'aria-label': `${n}, accent ${i + 1}`, style: { background: p.fill ? cssOf(p.fill, t()) : 'transparent', border: p.stroke ? `2px solid ${col(p.stroke.c, t())}` : '2px solid transparent', color: p.color === 'th:text' ? 'var(--text)' : col(p.color!, t()), boxShadow: p.shadow ? '0 3px 6px #0006' : 'none' }, onclick: () => { closePops(); setProps(p); } }, 'Abc'); }))), { w: 'auto' });
+  };
+  const outlineExtra = () => h('div.lineopts', h('div.sec', 'Thickness'), h('div.chips', ...[1, 2, 4, 6, 10, 16].map((w) => h('button.chip', { type: 'button', onclick: () => { S.els().forEach((e) => { e.stroke = { c: 'th:a1', ...(e.stroke ?? {}), w }; }); commit(); } }, w + ' px'))), h('div.sec', 'Dashes'), h('div.chips', ...([['Solid', 'solid'], ['Dashed', 'dash'], ['Dotted', 'dot']] as const).map(([l, d]) => h('button.chip', { type: 'button', onclick: () => { S.els().forEach((e) => { e.stroke = { c: 'th:a1', w: 4, ...(e.stroke ?? {}), dash: d }; }); commit(); } }, l))));
+  const effectsMenu = (b: HTMLElement) => {
+    const sh = (l: string, v: El['shadow']): Item => ({ label: l, on: JSON.stringify(S.els()[0]?.shadow ?? null) === JSON.stringify(v), f: () => setProps({ shadow: v }) });
+    menu(b, ['Shadow', sh('None', null), sh('Soft', { x: 0, y: 10, b: 24, c: 'rgba(0,0,0,.35)' }), sh('Hard edge', { x: 8, y: 8, b: 0, c: '#1f1b3a' }), sh('Lifted', { x: 0, y: 24, b: 40, c: 'rgba(0,0,0,.45)' }), 'Glow', { label: S.els()[0]?.glow ? 'Remove glow' : 'Glow in accent 2', on: !!S.els()[0]?.glow, f: () => setProps({ glow: S.els()[0]?.glow ? undefined : 'th:a2' }) }, 'Blur', ...([['Sharp', 0], ['A little', 3], ['A lot', 10]] as const).map(([l, v]) => ({ label: l, on: (S.els()[0]?.blur ?? 0) === v, f: () => setProps({ blur: v }) })), 'See-through', ...([['Solid', 1], ['25%', 0.75], ['50%', 0.5], ['75%', 0.25]] as const).map(([l, v]) => ({ label: l, on: (S.els()[0]?.op ?? 1) === v, f: () => setProps({ op: v }) }))]);
+  };
+  const setFill = (c: string) => setProps({ fill: c || null }, 'fill'), setLine = (c: string) => { S.els().forEach((e) => { e.stroke = c ? { w: 4, ...(e.stroke ?? {}), c } : null; }); commit('stroke'); };
+  const drawing = group('Drawing', { icon: 'shapes', keep: 6, compact: true, launch: ['More shape options', () => pane('Shape')] }, shapeGal(4), big('arrange', 'Arrange', (b) => menu(b, [...arrangeItems(), ...alignItems(), 'Turn', ...turnItems(), '-', { icon: 'pane', label: 'List of objects…', f: () => objectList(b) }]), { menu: true }), big('quickstyle', 'Quick styles', quickStyles, { menu: true, need: 'text' }),
+    col3(colour('fill', 'Shape fill', 'th:a1', setFill, { need: 'text', wide: true, none: 'No fill' }), colour('outline', 'Shape outline', 'th:a2', setLine, { need: 'text', wide: true, none: 'No outline', extra: outlineExtra }), small('effects', 'Shape effects', effectsMenu, { menu: true, need: 'sel' })));
+  const selectAll = () => { cv().stopEdit(); select(S.slide.els.filter((e) => !e.hide).map((e) => e.id)); };
+  const editing = group('Editing', { icon: 'find', keep: 3, compact: true }, col3(small('find', 'Find', api.find, { tip: 'Find (Ctrl+F)' }), small('replace', 'Replace', api.find, { tip: 'Find and replace' }), small('select', 'Select', (b) => menu(b, [{ icon: 'select', label: 'Select all', sub: 'Ctrl+A', f: selectAll }, { icon: 'textbox', label: 'Select all text', f: () => select(S.slide.els.filter((e) => e.k === 'text' && !e.hide).map((e) => e.id)) }, { icon: 'pane', label: 'List of objects…', f: () => objectList(b) }, '-', { icon: 'trash', label: 'Delete selected', sub: 'Del', off: !S.sel.length, f: deleteSelection }]), { menu: true })));
+
+  // ================================================================ Insert
+  const diagramMenu = (b: HTMLElement, convert = false) => {
+    const src = convert ? cur() : undefined, words = src ? plain(src.paras).split('\n').filter((s) => s.trim()) : [];
+    if (convert && !words.length) { toast('Type a few lines first. Each line becomes one piece.'); return; }
+    const put = (k: DiagramKind) => { closePops(); cv().stopEdit(); const room = src ? undefined : untouched(S.slide, S.deck); if (words.length > MAX_ITEMS) toast(`A diagram holds up to ${MAX_ITEMS} pieces, so the first ${MAX_ITEMS} lines were used.`); const els = diagram(k, words.length ? words : k === 'hierarchy' ? ['Lead', 'Team one', 'Team two', 'Team three'] : k === 'matrix' ? ['One', 'Two', 'Three', 'Four'] : ['First', 'Second', 'Third'], S.deck, src && src.w > 300 && src.h > 160 ? src : room ?? undefined); if (room) S.slide.els = S.slide.els.filter((e) => e !== room); if (src && words.length <= MAX_ITEMS) S.slide.els = S.slide.els.filter((e) => e !== src); S.slide.els.push(...els); select(els.map((e) => e.id)); commit(); };
+    popover(b, h('div.lgal', ...DIAGRAMS.map((d) => h('button.lcard', { type: 'button', 'aria-label': d.name, onclick: () => put(d.k) }, thumb(newSlide({ els: diagram(d.k, d.k === 'hierarchy' || d.k === 'matrix' ? ['', '', '', ''].map(() => '·') : ['·', '·', '·'], S.deck, { x: S.deck.w * 0.08, y: S.deck.h * 0.1, w: S.deck.w * 0.84, h: S.deck.h * 0.8 }), bg: { paint: 'th:bg', fx: 'none' } }), S.deck, 116), h('span', d.name)))), { w: 'auto' });
+  };
+  const wordArt = (b: HTMLElement) => { popover(b, h('div.wa', ...TEXT_STYLES.filter((s) => s.name !== 'Plain').map((s) => h('button.wab', { type: 'button', title: s.name, 'aria-label': s.name, onclick: () => { closePops(); addText('Your text here', { font: 'head', size: 84, w: 860, h: 140, va: 'm', ...clone(s.p) }); } }, h('span', { style: { background: s.p.tgrad ? `linear-gradient(90deg,${s.p.tgrad.join(',')})` : 'none', webkitBackgroundClip: s.p.tgrad ? 'text' : 'border-box', color: s.p.tgrad ? 'transparent' : s.p.color === 'transparent' ? 'transparent' : s.p.color ?? '#fff', webkitTextStroke: s.p.tstroke ? `${Math.min(2, s.p.tstroke.w)}px ${s.p.tstroke.c}` : '', paintOrder: 'stroke fill', textShadow: s.p.tshadow ? `${s.p.tshadow.x / 2}px ${s.p.tshadow.y / 2}px ${s.p.tshadow.b / 2}px ${s.p.tshadow.c}` : '' } }, 'Aa')))), { w: 'auto' }); };
+  const insert = panel('Insert', group('Slides', { icon: 'newslide', keep: 6 }, newSlideB()), group('Tables', { icon: 'table', keep: 8, open: lib('tables') }, big('table', 'Table', lib('tables'), { menu: true })),
+    group('Images', { icon: 'picture', keep: 9, compact: true }, big('picture', 'Pictures', api.pickPicture, { tip: 'Pictures from this device' }), big('online', 'Online pictures', webPictures, { tip: 'Search free pictures on Wikimedia Commons' })),
+    group('Illustrations', { icon: 'shapes', keep: 10, compact: true }, big('shapes', 'Shapes', shapeMenu, { menu: true }), big('art', 'Animated art', lib('art'), { menu: true }), big('sticker', 'Stickers', lib('stickers'), { menu: true }), big('smartart', 'Diagram', (b) => diagramMenu(b), { menu: true, tip: 'Lists, processes, cycles and more' }), big('chart', 'Chart', lib('charts'), { menu: true })),
+    group('Links', { icon: 'link', keep: 4, compact: true }, big('link', 'Link', linkDialog, { need: 'sel', tip: 'Open a page or jump to a slide when this is clicked' }), big('comment', 'Comment', api.comments)),
+    group('Text', { icon: 'textbox', keep: 7, compact: true }, big('textbox', 'Text box', () => { cv().stopEdit(); addText(); }), big('wordart', 'WordArt', wordArt, { menu: true }), big('fonts', 'Text styles', lib('text'), { menu: true }), col3(small('headfoot', 'Header and footer', footerDialog), small('slidenum', 'Slide numbers', () => { S.deck.foot = { ...S.deck.foot, num: !S.deck.foot?.num }; commit(); }, { on: () => !!S.deck.foot?.num }), small('date', 'Date', (b) => { const d = new Date(), o = (f: Intl.DateTimeFormatOptions) => d.toLocaleDateString(undefined, f); const pad = (n: number) => String(n).padStart(2, '0'); menu(b, [`${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`, o({ day: 'numeric', month: 'long', year: 'numeric' }), o({ weekday: 'long', day: 'numeric', month: 'long' }), o({ month: 'long', year: 'numeric' })].map((s) => ({ label: s, f: () => { if (cv().editing) cv().exec('insertText', s); else addText(s, { w: 420, h: 60, size: 28 }); } }))); }, { menu: true }))),
+    group('Symbols', { icon: 'symbol', keep: 2, open: (b) => symbolMenu(b, cv()) }, big('symbol', 'Symbol', (b) => symbolMenu(b, cv()), { menu: true })), group('Media', { icon: 'video', keep: 3, open: lib('more') }, big('video', 'Video or web page', lib('more'), { menu: true })));
+
+  // ================================================================ Draw
+  const use = (tool: Tool | null) => { setTool(cv(), tool); sync(); };
+  const PENS: [string, Tool, string, number][] = [['Black pen', 'pen', '#1f2937', 5], ['Red pen', 'pen', '#e0312e', 5], ['Blue pen', 'pen', '#2563eb', 5], ['Green marker', 'pen', '#16a34a', 12], ['White chalk', 'pen', '#ffffff', 8], ['Yellow highlighter', 'hl', '#ffe45c', 10], ['Pink highlighter', 'hl', '#ff6fb5', 10]];
+  const penPic = (c: string, hl: boolean, w: number) => { const s = icon('select', 34); s.setAttribute('viewBox', '0 0 24 48'); s.setAttribute('width', '26'); s.setAttribute('height', '52'); s.innerHTML = hl ? `<path class="p" d="M6 48V22h12v26"/><path fill="${c}" d="M6 27h12v7H6z"/><path class="p" d="M8 22l1-7h6l1 7z"/><path fill="${c}" d="M9.500 15V8.500L14.500 5v10z"/>` : `<path class="p" d="M6 48V20h12v28"/><path fill="${c}" d="M6 26h12v6H6z"/><path class="p" d="M6 20l4.500-13h3L18 20z"/><path fill="${c}" d="M${12 - Math.min(3, 1 + w / 8)} 9L12 3l${Math.min(3, 1 + w / 8)} 6z"/>`; return s; };
+  const penBtns = PENS.map(([l, tool, c, w]) => { const b = h('button.rb.penb', { type: 'button', title: l, 'aria-label': l, onclick: () => { if (b.classList.contains('on')) { use(null); return; } Object.assign(pen, { color: c, w }); use(tool); } }, penPic(c, tool === 'hl', w)); bind(() => b.classList.toggle('on', pen.tool === tool && pen.color === c)); return b; });
+  const drawings = () => S.slide.els.filter(isDrawing);
+  const wipeB = big('wipe', 'Clear drawings', () => { S.slide.els = S.slide.els.filter((e) => !isDrawing(e)); select([]); commit(); }, { tip: 'Remove every pen stroke on this slide' }); bind(() => wipeB.toggleAttribute('disabled', !drawings().length));
+  const draw = panel('Draw', group('Tools', { icon: 'pointer', keep: 9 }, big('pointer', 'Select', () => use(null), { on: () => !pen.tool, tip: 'Stop drawing (Esc)' }), big('eraser', 'Eraser', () => use(pen.tool === 'eraser' ? null : 'eraser'), { on: () => pen.tool === 'eraser', tip: 'Rub out whole strokes' })),
+    group('Pens', { icon: 'pencil', keep: 10 }, h('div.pens', ...penBtns)),
+    group('Ink', { icon: 'colours', keep: 8, compact: true }, big('palette', 'Colour', (b) => { popover(b, colorMenu(pen.color, (c) => { pen.color = hex(c); if (!pen.tool || pen.tool === 'eraser') use('pen'); sync(); }), { w: 300 }); }, { menu: true }), big('thickness', 'Thickness', (b) => menu(b, [2, 4, 6, 10, 16, 24].map((w) => ({ label: w + ' px', on: pen.w === w, icon: h('i.thick', { style: { height: Math.min(16, w) + 'px' } }), f: () => { pen.w = w; if (!pen.tool || pen.tool === 'eraser') use('pen'); sync(); } }))), { menu: true }), wipeB),
+    group('Shapes', { icon: 'shapes', keep: 4, open: shapeMenu }, shapeGal(6)));
+
+  // ================================================================ Design
+  const themeCard = (th: Theme) => h('button.thb' + (S.deck?.theme === th.id ? '.on' : ''), { type: 'button', title: `${th.name}: ${th.mood}`, 'aria-label': th.name, 'data-id': th.id, onclick: () => { useTheme(th.id); if (th.id && document.querySelector('.pop .thb')) closePops(); }, style: { background: cssOf(th.bg, th) } }, h('b', { style: { color: th.c.text, fontFamily: `'${th.head}'`, fontWeight: String(th.headW) } }, 'Aa'), h('span', ...[th.c.a1, th.c.a2, th.c.a3, th.c.a4, th.c.a5].map((c) => h('i', { style: { background: c } }))));
+  const themeCards = THEMES.map(themeCard); bind(() => themeCards.forEach((b) => b.classList.toggle('on', S.deck.theme === b.dataset.id)));
+  const themeMenu = (b: HTMLElement) => { popover(b, h('div', h('div.mh', 'Light'), h('div.thmenu', ...THEMES.filter((x) => !x.dark).map((x) => h('div', themeCard(x), h('small', x.name)))), h('div.mh', 'Dark'), h('div.thmenu', ...THEMES.filter((x) => x.dark).map((x) => h('div', themeCard(x), h('small', x.name))))), { w: 560 }); };
+  /** Four takes on the theme in use: as it came, plain background, accents moved round, and light and dark swapped. */
+  const variants = (): [string, (x: Theme) => void][] => { const turn = (n: number) => (x: Theme) => { const a = [x.c.a1, x.c.a2, x.c.a3, x.c.a4, x.c.a5]; [x.c.a1, x.c.a2, x.c.a3, x.c.a4, x.c.a5] = a.map((_, i) => a[(i + n) % 5]!) as [string, string, string, string, string]; }; return [['Plain background', (x) => { x.bg = x.c.bg; x.fx = 'none'; }], ['Accents moved on one', turn(1)], ['Accents moved on two', turn(2)], [t().dark ? 'Light version' : 'Dark version', (x) => { const d = !x.dark; x.dark = d; x.c.bg = d ? '#14172a' : '#ffffff'; x.bg = x.c.bg; x.c.text = d ? '#ffffff' : '#161a2e'; x.c.mute = d ? '#b4bad4' : '#5d6480'; x.c.card = d ? '#ffffff1a' : '#f1f3f9'; }]]; };
+  const varBox: HTMLElement = h('div.vars'); let varKey = '';
+  bind(() => { const k = JSON.stringify([S.deck.theme, S.deck.customTheme]); if (k === varKey) return; varKey = k; varBox.replaceChildren(...variants().map(([n, f]) => { const x = clone(t()); f(x); return h('button.thb', { type: 'button', title: n, 'aria-label': n, style: { background: cssOf(x.bg, x) }, onclick: () => editTheme(f) }, h('b', { style: { color: x.c.text, fontFamily: `'${x.head}'` } }, 'Aa'), h('span', ...[x.c.a1, x.c.a2, x.c.a3].map((c) => h('i', { style: { background: c } })))); })); });
+  const coloursMenu = (b: HTMLElement) => { popover(b, h('div.setlist', h('div.mh', 'Colours from a theme'), ...THEMES.map((x) => h('button.mi', { type: 'button', onclick: () => { closePops(); editTheme((y) => { Object.assign(y.c, { a1: x.c.a1, a2: x.c.a2, a3: x.c.a3, a4: x.c.a4, a5: x.c.a5 }); }); } }, h('span.dots', ...[x.c.a1, x.c.a2, x.c.a3, x.c.a4, x.c.a5].map((c) => h('i', { style: { background: c } }))), h('span', x.name))), h('hr'), h('button.mi', { type: 'button', onclick: () => { closePops(); pane('Make it yours', 'theme'); } }, icon('palette', 18), h('span', 'Choose my own colours…'))), { w: 250 }); };
+  const fontsMenu = (b: HTMLElement) => { const seen = new Set<string>(); const pairs = THEMES.filter((x) => { const k = x.head + x.body; if (seen.has(k)) return false; seen.add(k); return true; }); popover(b, h('div.setlist', h('div.mh', 'Heading and body fonts'), ...pairs.map((x) => h('button.mi.fpair' + (t().head === x.head && t().body === x.body ? '.on' : ''), { type: 'button', onclick: () => { closePops(); editTheme((y) => { y.head = x.head; y.headW = x.headW; y.body = x.body; }); } }, h('span', h('b', { style: { fontFamily: `'${x.head}'`, fontWeight: String(x.headW) } }, x.head.replace(' Variable', '')), h('small', { style: { fontFamily: `'${x.body}'` } }, x.body.replace(' Variable', '')))))), { w: 250 }); };
+  const MOTION: [string, string][] = [['theme', 'As the theme has it'], ['none', 'None'], ['aurora', 'Aurora glow'], ['blobs', 'Floating blobs'], ['orbs', 'Glass orbs'], ['stars', 'Twinkling stars'], ['sparkle', 'Sparkles'], ['confetti', 'Confetti'], ['grid', 'Retro grid'], ['waves', 'Waves'], ['noise', 'Film grain'], ['scan', 'Scanlines']];
+  const bgFile = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = bgFile.files?.[0]; bgFile.value = ''; if (f) try { await setBackgroundImage(f); } catch (e) { toast((e as Error).message, 'err'); } } });
+  const design = panel('Design', group('Themes', { icon: 'colours', keep: 10, open: themeMenu }, gallery(themeCards, { cell: [92, 72], min: 3, label: 'Themes', more: themeMenu })), group('Variants', { icon: 'palette', keep: 6 }, varBox),
+    group('Customise', { icon: 'options', keep: 8, compact: true }, big('slidesize', 'Slide size', (b) => menu(b, Object.entries(SIZES).map(([k, v]) => ({ label: v.label, on: v.w === S.deck.w && v.h === S.deck.h, f: () => api.insp().resize(k) }))), { menu: true }), big('colours', 'Colours', coloursMenu, { menu: true }), big('fonts', 'Fonts', fontsMenu, { menu: true }), big('background', 'Background', (b) => menu(b, [{ icon: 'fill', label: 'Colour or gradient…', f: () => pane('Background', 'slide') }, { icon: 'picture', label: 'Picture from this device…', f: () => bgFile.click() }, { icon: 'wipe', label: 'Remove picture', off: !S.slide.bg.img, f: () => { delete S.slide.bg.img; commit(); } }, { icon: 'reset', label: 'Back to the theme', f: () => { S.slide.bg = { paint: 'th:bg', fx: 'theme' }; commit(); } }, '-', { icon: 'applyall', label: 'Use on all slides', f: () => { S.deck.slides.forEach((s) => { s.bg = clone(S.slide.bg); }); commit(); toast('Every slide now has this background.'); } }]), { menu: true }),
+      big('motion', 'Moving background', (b) => menu(b, MOTION.map(([k, l]) => ({ label: l, on: (S.slide.bg.fx ?? 'theme') === k, f: () => { S.slide.bg = { ...S.slide.bg, fx: k }; commit(); } }))), { menu: true })), group('Master', { icon: 'master', keep: 4, compact: true }, big('master', 'Slide master', api.master, { tip: 'Things that show behind every slide' }), big('dice', 'Surprise me', () => { const o = THEMES.filter((x) => x.id !== S.deck.theme && x.dark === t().dark), x = o[Math.floor(Math.random() * o.length)]!; useTheme(x.id); toast(`Now using ${x.name}. Ctrl+Z takes you back.`); }, { tip: 'Try a random theme' })));
+
+  // ================================================================ Transitions
+  const txOf = () => TRANSITIONS.find((x) => x.id === S.slide.tr.fx);
+  const setTr = (id: string) => { const x = TRANSITIONS.find((y) => y.id === id)!; S.slide.tr = { ...S.slide.tr, fx: id, dir: x.dirs ? S.slide.tr.dir ?? 'l' : undefined }; commit(); if (S.cur > 0 && id !== 'none') void api.insp().tryTransition(); };
+  const trBtn = (x: (typeof TRANSITIONS)[number]) => h('button.rb.gal', { type: 'button', title: x.label, 'aria-label': x.label, 'data-id': x.id, onclick: () => { closePops(); setTr(x.id); } }, trIcon(x.id), h('span', x.label));
+  const trBtns = TRANSITIONS.map(trBtn); bind(() => trBtns.forEach((b) => b.classList.toggle('on', b.dataset.id === S.slide.tr.fx)));
+  const trMenu = (b: HTMLElement) => { popover(b, h('div.galmenu', ...TRANSITIONS.map((x) => { const c = trBtn(x); c.classList.toggle('on', x.id === S.slide.tr.fx); return c; })), { w: 596 }); };
+  const DIRS: [string, 'l' | 'r' | 'u' | 'd'][] = [['From the right', 'l'], ['From the left', 'r'], ['From the bottom', 'u'], ['From the top', 'd']];
+  const optB = big('options', 'Effect options', (b) => menu(b, DIRS.map(([l, d]) => ({ label: l, on: (S.slide.tr.dir ?? 'l') === d, f: () => { S.slide.tr = { ...S.slide.tr, dir: d }; commit(); void api.insp().tryTransition(); } }))), { menu: true }); bind(() => optB.toggleAttribute('disabled', !txOf()?.dirs));
+  const trans = panel('Transitions', group('Preview', { icon: 'preview', keep: 5 }, big('preview', 'Preview', () => void api.insp().tryTransition())), group('Transition to this slide', { icon: 'applyall', keep: 10, open: trMenu }, gallery(trBtns, { cell: [78, 72], min: 2, label: 'Transitions', more: trMenu }), optB),
+    group('Timing', { icon: 'clock', keep: 8, launch: ['More transition options', () => pane('Transition', 'slide')] }, col3(num('clock', 'Duration', 's', () => S.slide.tr.dur / 1000, (v) => { S.slide.tr = { ...S.slide.tr, dur: Math.round(v * 1000) }; commit('trdur'); }, 0.1, 5, 0.1), check('Next slide by itself', () => !!S.slide.tr.auto, (v) => { S.slide.tr = { ...S.slide.tr, auto: v ? 5 : null }; commit(); }), num('delay', 'After', 's', () => S.slide.tr.auto ?? 0, (v) => { S.slide.tr = { ...S.slide.tr, auto: v || null }; commit('trauto'); }, 0, 600, 1)), big('applyall', 'Apply to all', () => { const x = S.slide.tr; S.deck.slides.forEach((s) => { s.tr = { ...x }; }); commit(); toast('Every slide now uses this transition.'); })));
+
+  // ================================================================ Animations
+  const mine = () => S.slide.anims.filter((a) => S.sel.includes(a.el)), last = (): Anim | undefined => mine()[mine().length - 1];
+  const play = () => { const c = cv(); c.stopEdit(); c.render(); if (S.slide.anims.length) void previewSlide(c.slideEl, S.slide); else toast('Nothing on this slide is animated yet.'); };
+  const pick = (f: Fx) => { cv().stopEdit(); const ms = mine(); if (ms.length) { const seen = new Set<string>(); for (const a of [...ms].reverse()) { if (seen.has(a.el)) continue; seen.add(a.el); a.fx = f.id; a.kind = f.kind; } S.sel.filter((id) => !seen.has(id)).forEach((id) => { const keep = S.sel; S.sel = [id]; addAnim(f.id); S.sel = keep; }); commit(); } else addAnim(f.id); void api.insp().preview(); };
+  const none = () => { S.slide.anims = S.slide.anims.filter((a) => !S.sel.includes(a.el)); commit(); };
+  const fxBtn = (f: Fx, act: (f: Fx) => void) => { const b = h('button.rb.gal', { type: 'button', title: { in: 'Arrives: ', emph: 'Draws attention: ', out: 'Leaves: ' }[f.kind] + f.label, 'aria-label': f.label, 'data-id': f.id, onclick: () => { closePops(); act(f); } }, fxIcon(f.id, f.kind), h('span', f.label)); return b; };
+  const fxBtns = FX.map((f) => fxBtn(f, pick)); const noneB = h('button.rb.gal', { type: 'button', title: 'No animation', 'aria-label': 'No animation', onclick: none }, icon('wipe', 28), h('span', 'None'));
+  bind(() => { const id = last()?.fx, off = !S.sel.length; [noneB, ...fxBtns].forEach((b) => b.toggleAttribute('disabled', off)); noneB.classList.toggle('on', !off && !id); fxBtns.forEach((b) => b.classList.toggle('on', b.dataset.id === id)); });
+  const fxMenu = (act: (f: Fx) => void) => (b: HTMLElement) => { if (!S.sel.length) { toast('Click an object on the slide first.'); return; } popover(b, h('div', ...([['in', 'Arrive'], ['emph', 'Draw attention'], ['out', 'Leave']] as const).map(([k, l]) => h('div', h('div.mh', l), h('div.galmenu', ...FX.filter((f) => f.kind === k).map((f) => fxBtn(f, act)))))), { w: 596 }); };
+  const setA = (p: Partial<Anim>, key = '') => { mine().forEach((a) => Object.assign(a, p)); commit(key); };
+  const shift = (d: 1 | -1) => { const a = last(); if (!a) return; const L = S.slide.anims, i = L.indexOf(a), j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j]!, L[i]!]; commit(); };
+  const animOpts = (b: HTMLElement) => { const a = last(); if (!a) return; menu(b, [...(fxById(a.fx)?.kind === 'emph' ? ['Repeat', ...([['Once', 1], ['Twice', 2], ['Three times', 3], ['Until the next slide', 0]] as const).map(([l, v]) => ({ label: l, on: (a.rep ?? 1) === v, f: () => setA({ rep: v }) }))] : ['Text arrives', ...([['All together', 'all'], ['Word by word', 'word'], ['Letter by letter', 'letter']] as const).map(([l, v]) => ({ label: l, on: (a.by ?? 'all') === v, off: a.kind !== 'in', f: () => setA({ by: v }) }))]) as Item[], 'Feel', ...Object.entries(EASES).map(([l, v]) => ({ label: l, on: a.ease === v, f: () => setA({ ease: v }) }))]); };
+  const TRIG: [string, Anim['trig']][] = [['On click', 'click'], ['With the one before', 'with'], ['After the one before', 'after']];
+  const trigB = small('trigger', 'Start: on click', (b) => menu(b, TRIG.map(([l, v]) => ({ label: l, on: last()?.trig === v, f: () => setA({ trig: v }) }))), { menu: true, need: 'anim', cls: 'wide' }); bind(() => { trigB.querySelector('span')!.textContent = 'Start: ' + (TRIG.find((x) => x[1] === (last()?.trig ?? 'click'))![0].toLowerCase()); });
+  const anim = panel('Animations', group('Preview', { icon: 'preview', keep: 5 }, big('preview', 'Preview', play)), group('Animation', { icon: 'motion', keep: 10, open: fxMenu(pick) }, gallery([noneB, ...fxBtns], { cell: [78, 72], min: 2, label: 'Animations', more: fxMenu(pick) }), big('options', 'Effect options', animOpts, { menu: true, need: 'anim' })),
+    group('More', { icon: 'addanim', keep: 7, compact: true }, big('addanim', 'Add animation', fxMenu((f) => { addAnim(f.id); void api.insp().preview(); }), { menu: true, need: 'sel', tip: 'Add another animation to the same object' }), big('animpane', 'Animation pane', () => pane('Animation order', 'animate'))),
+    group('Timing', { icon: 'clock', keep: 8 }, col3(trigB, num('clock', 'Duration', 's', () => (last()?.dur ?? 600) / 1000, (v) => setA({ dur: Math.round(v * 1000) }, 'adur'), 0.1, 20, 0.1, 'anim'), num('delay', 'Delay', 's', () => (last()?.delay ?? 0) / 1000, (v) => setA({ delay: Math.round(v * 1000) }, 'adel'), 0, 60, 0.1, 'anim')), col3(small('earlier', 'Move earlier', () => shift(-1), { need: 'anim' }), small('later', 'Move later', () => shift(1), { need: 'anim' }), small('wipe', 'Remove', none, { need: 'anim' }))));
+
+  // ================================================================ Slide Show, Review, View, Help
+  const show = panel('Slide Show', group('Start', { icon: 'fromstart', keep: 10, compact: true }, big('fromstart', 'From beginning', () => api.present(0), { tip: 'From beginning (F5)' }), big('fromhere', 'From this slide', () => api.present(S.cur), { tip: 'From this slide (Shift+F5)' }), big('presenter', 'With notes', () => api.present(S.cur, true)), big('loop', 'On a loop', () => api.present(0, false, true), { tip: 'Keeps starting again until you stop it' })),
+    group('Set up', { icon: 'hideslide', keep: 6, compact: true }, big('hideslide', 'Hide slide', () => { S.slide.hide = !S.slide.hide; commit(); }, { on: () => !!S.slide.hide, tip: 'Skip this slide while presenting' }), big('clock', 'Automatic timing', (b) => menu(b, ['Move every slide on by itself', ...[0, 3, 5, 10, 20, 30].map((n) => ({ label: n ? `After ${n} seconds` : 'Off, I will click', on: (S.slide.tr.auto ?? 0) === n, f: () => { S.deck.slides.forEach((s) => { s.tr = { ...s.tr, auto: n || null }; }); commit(); toast(n ? `Every slide moves on after ${n} seconds.` : 'Slides wait for your click.'); } }))]), { menu: true })),
+    group('Take it with you', { icon: 'pptx', keep: 7, compact: true }, big('pptx', 'PowerPoint', () => void exportAs('pptx'), { tip: 'Download as .pptx, for PowerPoint and Google Slides' }), big('pdf', 'PDF', () => void exportAs('pdf')), big('webpage', 'Web page', () => void exportAs('html'), { tip: 'One file that plays in any browser, with animations' })));
+  const seek = (d: 1 | -1) => { const L = S.deck.slides; for (let i = S.cur + d; i >= 0 && i < L.length; i += d) if (L[i]!.cmts?.length) { goSlide(i); api.comments(); return; } toast(d > 0 ? 'No more comments after this slide.' : 'No comments before this slide.'); };
+  const review = panel('Review', group('Proofing', { icon: 'spelling', keep: 8, compact: true }, big('spelling', 'Spelling', () => { const e = S.slide.els.find((x) => x.k === 'text' && !x.lock && !x.hide); if (!e) { toast('There is no text on this slide.'); return; } cv().startEdit(S.els()[0]?.k === 'text' ? S.sel[0]! : e.id, false); toast('Your browser underlines misspelled words while you type. Right-click one to fix it.'); }), big('count', 'Word count', countDialog)), group('Accessibility', { icon: 'access', keep: 7 }, big('access', 'Check accessibility', () => accessDialog(() => api.showPane('design')))),
+    group('Comments', { icon: 'comments', keep: 9, compact: true }, big('comment', 'New comment', api.comments), big('prev', 'Previous', () => seek(-1)), big('next', 'Next', () => seek(1))), group('Speaker', { icon: 'notes', keep: 5 }, big('notes', 'Notes', api.view.notes.toggle, { on: api.view.notes.on })), group('Find', { icon: 'find', keep: 4 }, big('find', 'Find and replace', api.find)));
+  const zoomBy = (k: number) => cv().setZoom(cv().scale * k);
+  const view = panel('View', group('Slide views', { icon: 'normal', keep: 9, compact: true }, big('normal', 'Normal', () => { if (api.view.sorter.on()) api.view.sorter.toggle(); }, { on: () => !api.view.sorter.on() }), big('sorter', 'Slide sorter', () => { if (!api.view.sorter.on()) api.view.sorter.toggle(); }, { on: api.view.sorter.on, tip: 'See every slide at once and drag them into order' }), big('reading', 'Reading view', () => api.present(S.cur))), group('Master', { icon: 'master', keep: 5 }, big('master', 'Slide master', api.master)),
+    group('Show', { icon: 'pane', keep: 8 }, col3(check('Slides', api.view.slides.on, api.view.slides.toggle), check('Side pane', api.view.pane.on, api.view.pane.toggle), check('Notes', api.view.notes.on, api.view.notes.toggle)), col3(check('Gridlines', () => cv().grid, (v) => { cv().grid = v; cv().render(); }), check('Snap to guides', () => cv().snapOn, (v) => { cv().snapOn = v; }))),
+    group('Zoom', { icon: 'zoom', keep: 7, compact: true }, big('zoomin', 'Zoom in', () => zoomBy(1.2)), big('zoomout', 'Zoom out', () => zoomBy(1 / 1.2)), big('hundred', '100%', () => cv().setZoom(1)), big('fit', 'Fit to window', () => cv().setZoom('fit'))));
+  const go = (u: string) => () => { window.open(u, '_blank', 'noopener'); };
+  const help = panel('Help', group('Help', { icon: 'help', keep: 9, compact: true }, big('keyboard', 'Keyboard shortcuts', api.shortcuts), big('tips', 'Quick tips', () => { modal('Quick tips', h('ul.tips', ...['Double-click any text or shape to type in it.', 'Hold Shift and click to pick several things, then use Home, Arrange.', 'Drag a picture file straight onto the slide.', 'Duplicate a slide, move things, then choose the Morph transition: matching objects glide.', 'Right-click a slide or an object for its own menu.', 'Hold Alt while dragging to switch snapping off.'].map((s) => h('li', s)))); }), big('mail', 'Contact us', () => { location.href = 'mailto:meeslide@meeket.in'; })), group('About', { icon: 'shield', keep: 5, compact: true }, big('shield', 'Privacy', go('/privacy')), big('notes', 'Terms', go('/terms'))));
+
+  const homeP = panel('Home', clip, slides, font, paragraph, drawing, editing);
+  const tabs = [homeP, insert, draw, design, trans, anim, show, review, view, help];
+
+  // ---- the strip and the body
+  const strip = h('div.rtabs', { role: 'tablist', 'aria-label': 'Ribbon' }), body = h('div.rbody'), KEY = 'meeslide.tab';
+  const wrap = h('div.ribbon'), card = h('div.rcard', body); let active: HTMLElement = homeP;
+  const fold = h('button.rb.rfold', { type: 'button', onclick: () => shut(!wrap.classList.contains('shut')) });
+  const shut = (v: boolean) => { wrap.classList.toggle('shut', v); fold.replaceChildren(icon(v ? 'chev' : 'chevup', 13)); fold.title = v ? 'Show the ribbon' : 'Hide the ribbon'; fold.setAttribute('aria-label', fold.title); if (v) strip.after(fold); else card.append(fold); localStorage.setItem('meeslide.ribbon', v ? 'shut' : ''); if (!v) fit(active); };
+  const open = (p: HTMLElement) => { closePops(); if (active === draw && p !== draw && pen.tool) use(null); active = p; strip.querySelectorAll<HTMLElement>('.rtab').forEach((b) => { const v = b.dataset.t === p.dataset.t; b.classList.toggle('on', v); b.setAttribute('aria-selected', String(v)); b.tabIndex = v ? 0 : -1; if (v) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); body.replaceChildren(p); fit(p); sync(); localStorage.setItem(KEY, p.dataset.t!); };
+  const fileB = h('button.rtab.file', { type: 'button', 'aria-haspopup': 'menu', onclick: () => api.fileMenu(fileB) }, 'File');
+  strip.append(...tabs.map((p) => h('button.rtab', { type: 'button', role: 'tab', 'data-t': p.dataset.t, onclick: () => { if (wrap.classList.contains('shut')) shut(false); open(p); }, ondblclick: () => shut(true) }, p.dataset.t!)));
+  strip.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); const p = tabs[(tabs.indexOf(active) + d + tabs.length) % tabs.length]!; open(p); strip.querySelector<HTMLElement>('.rtab.on')?.focus(); });
+  wrap.append(h('div.rtop', fileB, strip, h('div.rright', ...right)), card, bgFile);
+  // buttons must not take the cursor out of the text being typed
+  wrap.addEventListener('mousedown', (e) => { if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault(); });
+  shut(localStorage.getItem('meeslide.ribbon') === 'shut'); open(tabs.find((p) => p.dataset.t === localStorage.getItem(KEY)) ?? homeP); keepFitted(() => active, body);
+  return { root: wrap, sync };
+
+  // ---- local helpers
+  function panel(name: string, ...gs: HTMLElement[]): HTMLElement { return h('div.rpanel', { 'data-t': name, role: 'tabpanel', 'aria-label': name }, ...gs.filter((g) => g.classList.contains('rg'))); }
+  function split2(ic: string, label: string, f: () => void, m: (b: HTMLElement) => void) { const more = h('button.rb.half', { type: 'button', title: label + ' options', 'aria-label': label + ' options', 'aria-haspopup': 'menu', onclick: () => m(more) }, h('span', label), icon('chev', 10)); return h('div.rbigsplit', h('button.rb.top', { type: 'button', title: label, 'aria-label': label, onclick: f }, icon(ic, 30)), more); }
+  function pane(section: string, tab: Inspector['tab'] = 'design') { api.showPane(tab); const s = [...document.querySelectorAll<HTMLElement>('.isec h4')].find((x) => x.textContent === section || (section === 'Shape' && x.textContent === 'Box')); s?.scrollIntoView({ block: 'start' }); }
+  function num(ic: string, label: string, unit: string, get: () => number, set: (v: number) => void, min: number, max: number, st: number, need?: Opt['need']) {
+    const inp = h('input', { type: 'number', min, max, step: st, 'aria-label': `${label} in seconds`, onchange: () => { const v = Number(inp.value); if (inp.value !== '' && Number.isFinite(v)) set(Math.max(min, Math.min(max, v))); inp.blur(); sync(); } });
+    const l = h('label.rnum', { title: label }, icon(ic, 18), h('span', label), inp, h('em', unit)); bind(() => { const off = need === 'anim' && !last(); inp.toggleAttribute('disabled', off); l.classList.toggle('off', off); if (document.activeElement !== inp) inp.value = String(Math.round(get() * 100) / 100); }); return l;
+  }
+  function check(label: string, get: () => boolean, set: (v: boolean) => void) { const i = h('input', { type: 'checkbox', onchange: () => { set(i.checked); sync(); } }); bind(() => { i.checked = get(); }); return h('label.rchk', i, h('span', label)); }
+}
+
+export function sectionDialog(i = S.cur) {
+  const s = S.deck.slides[i]!, inp = h('input.wide', { value: s.sec ?? '', placeholder: 'Section name', maxLength: 60, 'aria-label': 'Section name' });
+  const ok = () => { s.sec = inp.value.trim() || 'Untitled section'; commit(); close(); }; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+  const close = modal(s.sec ? 'Rename section' : 'Add section', h('div.fr', h('p.hint', `The section starts at slide ${i + 1}. Sections tidy the slide list and are not shown while presenting.`), inp, h('div.dfoot', h('button.btn', { onclick: () => close() }, 'Cancel'), h('button.btn.pri', { onclick: ok }, 'Save'))));
+}
+

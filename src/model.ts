@@ -9,7 +9,9 @@ export type Shadow = { x: number; y: number; b: number; c: string } | null;
 
 export type ShapeKind =
   | 'rect' | 'round' | 'ellipse' | 'triangle' | 'diamond' | 'pentagon' | 'hexagon' | 'star' | 'burst' | 'arrow' | 'chevron'
-  | 'heart' | 'cloud' | 'bubble' | 'blob1' | 'blob2' | 'blob3' | 'plus' | 'ring' | 'moon' | 'bolt' | 'pill' | 'line' | 'arrowline' | 'squiggle' | 'sparkle' | 'flower' | 'ticket' | 'trapezoid' | 'parallelogram' | 'cross' | 'check';
+  | 'heart' | 'cloud' | 'bubble' | 'blob1' | 'blob2' | 'blob3' | 'plus' | 'ring' | 'moon' | 'bolt' | 'pill' | 'line' | 'arrowline' | 'squiggle' | 'sparkle' | 'flower' | 'ticket' | 'trapezoid' | 'parallelogram' | 'cross' | 'check'
+  | 'rtriangle' | 'octagon' | 'star6' | 'star8' | 'teardrop' | 'piewedge' | 'frame' | 'corner' | 'shield' | 'pin' | 'arrowl' | 'arrowu' | 'arrowd' | 'arrowlr' | 'homeplate' | 'oval' | 'banner' | 'document' | 'minus' | 'equals'
+  | 'elbow' | 'elbowarrow' | 'curve' | 'arc' | 'arrowboth' | 'bracel' | 'bracer';
 
 export type ChartKind = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'donut' | 'stacked' | 'radar' | 'scatter';
 export type Chart = { kind: ChartKind; labels: string[]; series: { name: string; vals: number[] }[]; colors: string[]; legend: boolean; values: boolean; title?: string };
@@ -36,6 +38,7 @@ export interface El {
   tstroke?: { c: string; w: number } | null;
   tshadow?: Shadow;
   caps?: boolean;
+  tdir?: 'down' | 'up';        // sideways text: reads top to bottom, or bottom to top
   src?: string; fit?: 'cover' | 'contain' | 'fill'; crop?: [number, number, number, number]; filter?: ImageFilter; mask?: ShapeKind; alt?: string;
   ill?: string; ills?: string; c1?: string; c2?: string; c3?: string; loop?: string;
   table?: Table;
@@ -49,7 +52,7 @@ export type FxId = string;
 export interface Anim { id: string; el: string; kind: 'in' | 'emph' | 'out'; fx: FxId; trig: 'click' | 'with' | 'after'; dur: number; delay: number; ease: string; by?: 'all' | 'word' | 'letter'; rep?: number }
 export interface Transition { fx: string; dur: number; dir?: 'l' | 'r' | 'u' | 'd'; auto?: number | null }
 export interface Bg { paint: Paint; fx?: string; fxc?: string[]; img?: string; own?: boolean }
-export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; cmts?: { id: string; t: string; at: number }[]; anims: Anim[]; layout?: string; name?: string }
+export interface Slide { id: string; els: El[]; bg: Bg; tr: Transition; notes: string; hide?: boolean; cmts?: { id: string; t: string; at: number }[]; anims: Anim[]; layout?: string; name?: string; sec?: string /* a section with this name starts here */ }
 
 export interface Theme {
   id: string; name: string; mood: string;
@@ -99,3 +102,12 @@ export const MEDIA = new Map<string, string>();
 export const mediaUrl = (s?: string) => (s && s.startsWith('m:') ? MEDIA.get(s.slice(2)) ?? '' : s ?? '');
 export const addMedia = (data: string) => { const id = uid('m'); MEDIA.set(id, data); return 'm:' + id; };
 export const elById = (s: Slide, id: string) => s.els.find((e) => e.id === id);
+
+export type Case = 'sentence' | 'lower' | 'upper' | 'title' | 'toggle';
+export function caseText(t: string, how: Case): string {
+  if (how === 'upper') return t.toUpperCase();
+  if (how === 'lower') return t.toLowerCase();
+  if (how === 'title') return t.toLowerCase().replace(/(^|[\s(\-/])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+  if (how === 'toggle') return [...t].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join('');
+  return t.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+}

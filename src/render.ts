@@ -55,6 +55,8 @@ function runStyle(r: Run, e: El, t: Theme, base: number) {
   return s.join(';');
 }
 
+/** For sideways text the lines stack across the box, so top/middle/bottom becomes a left/right position. */
+const sideways = (e: El) => { if (!e.tdir) return ''; const va = e.va ?? (e.k === 'shape' ? 'm' : 't'); return `align-items:${va === 'm' ? 'center' : (va === 't') === (e.tdir === 'down') ? 'flex-end' : 'flex-start'};`; };
 export function buildText(e: El, t: Theme): HTMLElement {
   const tx = document.createElement('div'); tx.className = 'tx';
   const size = e.size ?? 32;
@@ -63,6 +65,7 @@ export function buildText(e: El, t: Theme): HTMLElement {
   if (e.tgrad) tx.style.cssText += `background:linear-gradient(90deg,${e.tgrad.map((c) => col(c, t)).join(',')});-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;`;
   if (e.tstroke) tx.style.cssText += `-webkit-text-stroke:${e.tstroke.w}px ${col(e.tstroke.c, t)};paint-order:stroke fill;`;
   if (e.tshadow) tx.style.textShadow = `${e.tshadow.x}px ${e.tshadow.y}px ${e.tshadow.b}px ${col(e.tshadow.c, t)}`;
+  if (e.tdir) tx.style.cssText += `writing-mode:vertical-rl;height:100%;width:auto;max-width:100%;${e.tdir === 'up' ? 'transform:rotate(180deg);' : ''}`;
   for (const p of e.paras ?? [{ runs: [{ t: '' }] }]) {
     const d = document.createElement('div'); d.className = 'p';
     if (p.al) d.style.textAlign = ({ l: 'left', c: 'center', r: 'right', j: 'justify' })[p.al];
@@ -84,7 +87,7 @@ export const textOf = (ps: Para[]) => ps.map((p) => p.runs.map((r) => r.t).join(
 
 /** Shrinks text that does not fit its box (like PowerPoint's shrink on overflow). */
 export function fitText(wrap: HTMLElement, e: El) {
-  const tx = wrap.querySelector<HTMLElement>('.tx'); if (!tx || !e.auto) return;
+  const tx = wrap.querySelector<HTMLElement>('.tx'); if (!tx || !e.auto || e.tdir) return;
   const box = wrap.querySelector<HTMLElement>('.txbox'); if (!box) return;
   let k = 1; tx.style.zoom = '1';
   for (let i = 0; i < 14 && tx.scrollHeight * k > box.clientHeight + 1 && k > 0.3; i++) { k *= 0.93; tx.style.zoom = String(k); }
@@ -167,12 +170,12 @@ export function renderEl(e: El, deck: Deck, still = false): HTMLElement {
     if (e.stroke) n.style.border = `${e.stroke.w}px ${e.stroke.dash === 'dash' ? 'dashed' : e.stroke.dash === 'dot' ? 'dotted' : 'solid'} ${col(e.stroke.c, t)}`;
     if (e.rad) n.style.borderRadius = e.rad + 'px';
     if (e.shadow && e.fill) n.style.boxShadow = `${e.shadow.x}px ${e.shadow.y}px ${e.shadow.b}px ${col(e.shadow.c, t)}`;
-    const box = document.createElement('div'); box.className = 'txbox'; box.style.cssText = `padding:${e.pad ?? 8}px;justify-content:${e.va === 'm' ? 'center' : e.va === 'b' ? 'flex-end' : 'flex-start'}`;
+    const box = document.createElement('div'); box.className = 'txbox'; box.style.cssText = `padding:${e.pad ?? 8}px;${sideways(e)}justify-content:${e.va === 'm' ? 'center' : e.va === 'b' ? 'flex-end' : 'flex-start'}`;
     box.append(buildText(e, t)); n.append(box);
   } else if (e.k === 'shape') {
     n.innerHTML = shapeSvg(e, t);
     if (e.paras && e.paras.some((p) => p.runs.some((r) => r.t))) {
-      const box = document.createElement('div'); box.className = 'txbox over'; box.style.cssText = `padding:${e.pad ?? 12}px;justify-content:${e.va === 't' ? 'flex-start' : e.va === 'b' ? 'flex-end' : 'center'}`;
+      const box = document.createElement('div'); box.className = 'txbox over'; box.style.cssText = `padding:${e.pad ?? 12}px;${sideways(e)}justify-content:${e.va === 't' ? 'flex-start' : e.va === 'b' ? 'flex-end' : 'center'}`;
       box.append(buildText(e, t)); n.append(box);
     }
   } else if (e.k === 'image') {

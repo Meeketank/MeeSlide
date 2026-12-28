@@ -8,6 +8,7 @@ import '@fontsource/syne/700.css'; import '@fontsource/syne/800.css';
 import '@fontsource/bungee/400.css'; import '@fontsource/caveat/400.css'; import '@fontsource/caveat/700.css';
 import '@fontsource/dm-serif-display/400.css'; import '@fontsource/playfair-display/400.css'; import '@fontsource/playfair-display/700.css';
 import './style.css';
+import './editor.css';
 import './handoff';
 import { h, ic, toast } from './dom';
 import { createHome } from './home';
@@ -24,7 +25,8 @@ function setTheme(t: 'light' | 'dark', save = true) {
   document.documentElement.dataset.theme = t; if (save) localStorage.setItem(KEY, t);
   btns.forEach((b) => { b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'); b.replaceChildren(ic(t === 'dark' ? 'sun' : 'moon', 20)); });
 }
-const themeBtn = () => { const b = h('button.ib.themebtn', { onclick: () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }); btns.push(b); return b; };
+const paintBtns = () => setTheme(document.documentElement.dataset.theme as 'light' | 'dark', false);
+const themeBtn = () => { const b = h('button.ib.themebtn', { onclick: () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }); btns.push(b); if (document.documentElement.dataset.theme) paintBtns(); return b; };
 setTheme((localStorage.getItem(KEY) as 'light' | 'dark' | null) ?? (sysDark() ? 'dark' : 'light'), false);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!localStorage.getItem(KEY)) setTheme(e.matches ? 'dark' : 'light', false); });
 

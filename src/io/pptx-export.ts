@@ -33,12 +33,12 @@ function fillXml(p: Paint | undefined, t: Theme, al = 1): string {
 const lnXml = (s: El['stroke'], t: Theme) => (s ? `<a:ln w="${EMU(s.w)}">${solid(s.c, t)}<a:prstDash val="${s.dash === 'dash' ? 'dash' : s.dash === 'dot' ? 'sysDot' : 'solid'}"/><a:round/></a:ln>` : '<a:ln><a:noFill/></a:ln>');
 const shadowXml = (s: Shadow | undefined, t: Theme) => { if (!s) return ''; const dist = Math.hypot(s.x, s.y), ang = ((Math.atan2(s.y, s.x) * 180) / Math.PI + 360) % 360; return `<a:effectLst><a:outerShdw blurRad="${EMU(s.b)}" dist="${EMU(dist)}" dir="${Math.round(ang * 60000)}" algn="ctr" rotWithShape="0">${clr(s.c, t)}</a:outerShdw></a:effectLst>`; };
 
-const PRST: Partial<Record<ShapeKind, string>> = { rect: 'rect', round: 'roundRect', pill: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', star: 'star5', burst: 'star12', arrow: 'rightArrow', chevron: 'chevron', heart: 'heart', cloud: 'cloud', bubble: 'wedgeRoundRectCallout', moon: 'moon', bolt: 'lightningBolt', plus: 'mathPlus', ring: 'donut', sparkle: 'star4', trapezoid: 'trapezoid', parallelogram: 'parallelogram', cross: 'mathMultiply' };
+const PRST: Partial<Record<ShapeKind, string>> = { rect: 'rect', round: 'roundRect', pill: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', star: 'star5', burst: 'star12', arrow: 'rightArrow', chevron: 'chevron', heart: 'heart', cloud: 'cloud', bubble: 'wedgeRoundRectCallout', moon: 'moon', bolt: 'lightningBolt', plus: 'mathPlus', ring: 'donut', sparkle: 'star4', trapezoid: 'trapezoid', parallelogram: 'parallelogram', cross: 'mathMultiply', rtriangle: 'rtTriangle', octagon: 'octagon', star6: 'star6', star8: 'star8', teardrop: 'teardrop', frame: 'frame', corner: 'corner', arrowl: 'leftArrow', arrowu: 'upArrow', arrowd: 'downArrow', arrowlr: 'leftRightArrow', homeplate: 'homePlate', oval: 'wedgeEllipseCallout', document: 'flowChartDocument', minus: 'mathMinus', equals: 'mathEqual', bracel: 'leftBrace', bracer: 'rightBrace' };
 
 const fontName = (f: string | undefined, t: Theme) => { const n = !f || f === 'body' ? t.body : f === 'head' ? t.head : f; return n.replace(' Variable', ''); };
 function runXml(r: Run, e: El, t: Theme, ctx: Ctx, link?: string): string {
   const size = r.z ?? e.size ?? 32; const attrs = [`lang="en-US"`, `sz="${Math.max(100, Math.round(size * 75))}"`];
-  if (r.b || (e.font === 'head' && t.headW >= 700)) attrs.push('b="1"'); if (r.i) attrs.push('i="1"'); if (r.u) attrs.push('u="sng"'); if (r.s) attrs.push('strike="sngStrike"');
+  if (r.b || (e.font === 'head' && t.headW >= 700)) attrs.push('b="1"'); if (r.i) attrs.push('i="1"'); if (r.u) attrs.push('u="sng"'); if (r.s) attrs.push('strike="sngStrike"'); if (r.v) attrs.push(`baseline="${r.v === 'sup' ? 30000 : -25000}"`);
   if (e.caps || (e.font === 'head' && t.caps && e.caps !== false)) attrs.push('cap="all"');
   if (e.ls) attrs.push(`spc="${Math.round(e.ls * size * 75)}"`);
   const color = e.tgrad ? e.tgrad[0]! : r.c ?? e.color ?? 'th:text';
@@ -61,7 +61,7 @@ function bodyXml(e: El, t: Theme, ctx: Ctx, anchorDefault: 't' | 'm' | 'b'): str
   const pad = EMU(e.pad ?? (e.k === 'shape' ? 12 : 8)); const va = e.va ?? anchorDefault;
   const num = { n: 0 };
   const ps = (e.paras ?? [{ runs: [{ t: '' }] }]).map((p) => paraXml(p, e, t, ctx, num)).join('');
-  return `<p:txBody><a:bodyPr wrap="square" lIns="${pad}" tIns="${pad}" rIns="${pad}" bIns="${pad}" rtlCol="0" anchor="${va === 'm' ? 'ctr' : va === 'b' ? 'b' : 't'}">${e.auto ? '<a:normAutofit/>' : '<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${ps}</p:txBody>`;
+  return `<p:txBody><a:bodyPr wrap="square" lIns="${pad}" tIns="${pad}" rIns="${pad}" bIns="${pad}" rtlCol="0"${e.tdir ? ` vert="${e.tdir === 'up' ? 'vert270' : 'vert'}"` : ''} anchor="${va === 'm' ? 'ctr' : va === 'b' ? 'b' : 't'}">${e.auto ? '<a:normAutofit/>' : '<a:noAutofit/>'}</a:bodyPr><a:lstStyle/>${ps}</p:txBody>`;
 }
 const xfrm = (e: El, extra = '') => `<a:xfrm${e.r ? ` rot="${Math.round(e.r * 60000)}"` : ''}${e.fx ? ' flipH="1"' : ''}${e.fy ? ' flipV="1"' : ''}${extra}><a:off x="${EMU(e.x)}" y="${EMU(e.y)}"/><a:ext cx="${EMU(e.w)}" cy="${EMU(e.h)}"/></a:xfrm>`;
 

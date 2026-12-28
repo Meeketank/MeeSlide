@@ -14,20 +14,36 @@ export function modal(title: string, body: HTMLElement, o: { wide?: boolean; foo
   return close;
 }
 
-let openPop: (() => void) | null = null;
-export function popover(anchor: HTMLElement, content: HTMLElement, o: { w?: number } = {}) {
-  openPop?.();
-  const p = h('div.pop', { style: { width: (o.w ?? 280) + 'px' } }, content);
+// Open popovers, outermost first. One opened from inside another (a colour menu in a flyout) stacks on top of it.
+const pops: { el: HTMLElement; close: () => void }[] = [];
+export const closePops = () => { while (pops.length) pops[pops.length - 1]!.close(); };
+/** Width in pixels, or 'auto' to fit the content. */
+export function popover(anchor: HTMLElement, content: HTMLElement, o: { w?: number | 'auto'; cls?: string; onClose?: () => void } = {}) {
+  while (pops.length && !pops[pops.length - 1]!.el.contains(anchor)) pops[pops.length - 1]!.close();
+  const r = anchor.getBoundingClientRect();
+  const p = h('div.pop' + (o.cls ? '.' + o.cls : ''), { style: { width: o.w === 'auto' ? 'max-content' : `min(${o.w ?? 280}px, calc(100vw - 16px))` } }, content);
   document.body.append(p);
-  const r = anchor.getBoundingClientRect(), pw = o.w ?? 280;
-  p.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left)) + 'px';
-  const below = r.bottom + 6; p.style.top = below + 'px';
-  requestAnimationFrame(() => { const ph = p.offsetHeight; if (below + ph > innerHeight - 8) p.style.top = Math.max(8, r.top - ph - 6) + 'px'; });
-  const close = () => { p.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc, true); if (openPop === close) openPop = null; };
-  const away = (e: Event) => { if (!p.contains(e.target as Node) && !anchor.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.pop')) close(); };
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc, true); }, 0);
-  openPop = close; return close;
+  const place = () => {
+    const pw = p.offsetWidth, ph = p.offsetHeight, below = r.bottom + 4;
+    p.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left)) + 'px';
+    p.style.top = (below + ph <= innerHeight - 8 ? below : r.top - ph - 4 >= 8 ? r.top - ph - 4 : Math.max(8, innerHeight - ph - 8)) + 'px';
+  };
+  place(); requestAnimationFrame(place);
+  const me = { el: p, close: () => {
+    const i = pops.indexOf(me); if (i < 0) return;
+    while (pops.length > i + 1) pops[pops.length - 1]!.close();
+    pops.splice(i, 1); p.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc, true); o.onClose?.();
+  } };
+  const away = (e: Event) => { const t = e.target as Node; if (!anchor.contains(t) && !pops.slice(pops.indexOf(me)).some((x) => x.el.contains(t))) me.close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && pops[pops.length - 1] === me) { e.stopImmediatePropagation(); me.close(); anchor.focus?.({ preventScroll: true }); } };
+  pops.push(me);
+  setTimeout(() => { if (pops.includes(me)) { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc, true); } }, 0);
+  return me.close;
+}
+/** A popover at a point, for right-click menus. */
+export function popAt(x: number, y: number, content: HTMLElement) {
+  const a = h('span', { style: { position: 'fixed', left: x + 'px', top: y + 'px', width: '0', height: '0' } }); document.body.append(a);
+  return popover(a, content, { w: 'auto', onClose: () => a.remove() });
 }
 
 export function slider(label: string, v: number, min: number, max: number, step: number, on: (v: number) => void, unit = '') {

@@ -1,9 +1,11 @@
 // Things the toolbar, keyboard and inspector do to the selection.
-import type { El, Para, Run } from './model';
-import { MEDIA, addMedia, clone, newEl, para, paras, uid } from './model';
+import type { Case, El, Para, Run, Theme } from './model';
+import { MEDIA, caseText, addMedia, clone, newEl, para, paras, uid } from './model';
 import { S, commit, select, fixConnectors } from './store';
 import { defaultChart } from './charts';
-import { LAYOUTS, heading } from './layouts';
+import { LAYOUTS, heading, mergeLayout } from './layouts';
+import { FLAT, LINEAR } from './shapes';
+import { themeOf } from './themes';
 import { fxById, newAnim } from './anim';
 
 export function addElement(e: El, at?: { x: number; y: number }) {
@@ -15,8 +17,8 @@ export function addElement(e: El, at?: { x: number; y: number }) {
 export const addText = (t = 'Type something', o: Partial<El> = {}) => addElement(newEl('text', { w: 480, h: 90, paras: paras(t), font: 'body', size: 40, color: 'th:text', va: 't', auto: true, ...o }));
 export function addHeading(t = 'A new headline') { return addElement(newEl('text', { ...(heading(t, S.deck) as El), id: uid() })); }
 export const addShape = (shape: El['shape'], o: Partial<El> = {}) => {
-  const line = shape === 'line' || shape === 'arrowline' || shape === 'squiggle';
-  return addElement(newEl('shape', { shape, w: line ? 360 : 260, h: line ? 40 : 260, fill: line ? null : 'th:a1', stroke: line ? { c: 'th:a1', w: 6 } : null, color: '#ffffff', font: 'body', size: 36, ...o }));
+  const line = LINEAR.has(shape!), brace = shape === 'bracel' || shape === 'bracer';
+  return addElement(newEl('shape', { shape, w: brace ? 60 : line ? 360 : 260, h: FLAT.has(shape!) ? 40 : 260, fill: line ? null : 'th:a1', stroke: line ? { c: 'th:a1', w: 6 } : null, color: '#ffffff', font: 'body', size: 36, ...o }));
 };
 export const addIllustration = (id: string, loop: string) => addElement(newEl('ill', { ill: id, w: 260, h: 260, c1: 'th:a1', c2: 'th:a2', c3: 'th:a3', loop }));
 export const addEmoji = (ch: string) => addElement(newEl('text', { w: 180, h: 180, paras: [para(ch, { al: 'c' })], size: 130, va: 'm', font: 'body', name: 'Sticker' }));
@@ -119,13 +121,12 @@ export function addAnim(fx: string) {
 }
 export function applyLayout(id: string) {
   const l = LAYOUTS.find((x) => x.id === id); if (!l) return;
-  const s = S.slide;
-  const fresh = l.build(S.deck);
-  // keep what the person typed: reuse text from the old slide by element name
-  for (const n of fresh) { const old = s.els.find((e) => e.k === n.k && e.name && e.name === n.name); if (old?.paras && n.paras && old.paras.some((p) => p.runs.some((r) => r.t))) n.paras = old.paras; }
-  const keep = s.els.filter((e) => e.k === 'image' || (e.k === 'chart') || (e.k === 'table'));
-  s.els = [...fresh.map((e) => ({ ...e, id: uid() })), ...keep]; s.anims = []; s.layout = id; select([]); commit();
+  const s = S.slide, was = LAYOUTS.find((x) => x.id === s.layout);
+  s.els = mergeLayout(s.els, was ? was.build(S.deck) : [], l.build(S.deck));
+  const ids = new Set(s.els.map((e) => e.id)); s.anims = s.anims.filter((a) => ids.has(a.el)); s.layout = id; select([]); commit();
 }
+/** Puts the slide's own layout pieces back where the layout has them. */
+export function resetSlide() { const id = S.slide.layout; if (!id || S.master) return false; applyLayout(id); return true; }
 export { MEDIA };
 
 // ---- group, format painter, find and replace -------------------------------------------
@@ -148,3 +149,15 @@ export function connectSelection() {
   const c = newEl('shape', { shape: 'arrowline', x: a.x, y: a.y, w: 40, h: 8, fill: null, stroke: { c: 'th:a1', w: 5 }, name: 'Connector' }); c.cn = [a.id, b.id];
   S.slide.els.push(c); fixConnectors(); select([c.id]); commit('connect'); return true;
 }
+
+/** Changes the case of all text in the selected objects. */
+export function changeCase(how: Case) { S.els().forEach((e) => e.paras?.forEach((p) => p.runs.forEach((r) => { r.t = caseText(r.t, how); }))); commit(); }
+/** Back to plain text: no bold, colours, sizes, effects or spacing. */
+export function clearFormatting() {
+  S.els().forEach((e) => { if (!e.paras) return; e.paras.forEach((p) => { p.runs = [{ t: p.runs.map((r) => r.t).join('') }]; }); for (const k of ['tgrad', 'tstroke', 'tshadow', 'caps', 'ls'] as const) delete e[k]; e.color = e.k === 'shape' ? '#ffffff' : 'th:text'; });
+  commit();
+}
+export function indent(by: 1 | -1) { S.els().forEach((e) => e.paras?.forEach((p) => { p.lvl = Math.max(0, Math.min(5, (p.lvl ?? 0) + by)); })); commit('lvl'); }
+/** Edits this deck's own copy of the theme, starting from the one in use. */
+export function editTheme(f: (t: Theme) => void) { const d = S.deck, t = d.customTheme ?? { ...clone(themeOf(d)), id: 'custom', name: 'My theme' }; f(t); d.customTheme = t; d.theme = 'custom'; commit('theme'); }
+export function useTheme(id: string) { S.deck.theme = id; S.deck.customTheme = null; commit(); }

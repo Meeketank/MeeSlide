@@ -15,7 +15,7 @@ const num = (n: Element | null | undefined, a: string, d = 0) => { const v = n?.
 const parse = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const EMU = 9525;
 
-const PRST: Record<string, ShapeKind> = { rect: 'rect', roundRect: 'round', ellipse: 'ellipse', triangle: 'triangle', rtTriangle: 'triangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', star5: 'star', star4: 'sparkle', star6: 'burst', star8: 'burst', star10: 'burst', star12: 'burst', star16: 'burst', star24: 'burst', rightArrow: 'arrow', leftArrow: 'arrow', chevron: 'chevron', homePlate: 'chevron', heart: 'heart', cloud: 'cloud', wedgeRoundRectCallout: 'bubble', wedgeRectCallout: 'bubble', wedgeEllipseCallout: 'bubble', moon: 'moon', lightningBolt: 'bolt', mathPlus: 'plus', plus: 'plus', donut: 'ring', trapezoid: 'trapezoid', parallelogram: 'parallelogram', mathMultiply: 'cross', line: 'line', straightConnector1: 'line', snip1Rect: 'rect', flowChartProcess: 'rect', flowChartTerminator: 'pill', can: 'round', octagon: 'hexagon', decagon: 'hexagon', dodecagon: 'hexagon', sun: 'burst', smileyFace: 'ellipse', upArrow: 'arrow', downArrow: 'arrow' };
+const PRST: Record<string, ShapeKind> = { rect: 'rect', roundRect: 'round', ellipse: 'ellipse', triangle: 'triangle', rtTriangle: 'rtriangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', star5: 'star', star4: 'sparkle', star6: 'star6', star8: 'star8', star10: 'burst', star12: 'burst', star16: 'burst', star24: 'burst', rightArrow: 'arrow', leftArrow: 'arrowl', chevron: 'chevron', homePlate: 'homeplate', heart: 'heart', cloud: 'cloud', wedgeRoundRectCallout: 'bubble', wedgeRectCallout: 'bubble', wedgeEllipseCallout: 'oval', moon: 'moon', lightningBolt: 'bolt', mathPlus: 'plus', plus: 'plus', donut: 'ring', trapezoid: 'trapezoid', parallelogram: 'parallelogram', mathMultiply: 'cross', line: 'line', straightConnector1: 'line', snip1Rect: 'rect', flowChartProcess: 'rect', flowChartTerminator: 'pill', can: 'round', octagon: 'octagon', decagon: 'hexagon', dodecagon: 'hexagon', sun: 'burst', smileyFace: 'ellipse', upArrow: 'arrowu', downArrow: 'arrowd', leftRightArrow: 'arrowlr', teardrop: 'teardrop', frame: 'frame', corner: 'corner', flowChartDocument: 'document', mathMinus: 'minus', mathEqual: 'equals' };
 
 interface Ctx { zip: JSZip; theme: Record<string, string>; map: Record<string, string>; scale: number; rels: Record<string, { type: string; target: string; ext: boolean }>; base: string; styles: { title: number; body: number; other: number }; fonts: { major: string; minor: string }; layoutPh: Element | null; masterPh: Element | null; shapeIds: Map<string, string>; warn: Set<string> }
 
@@ -89,7 +89,7 @@ function fontOf(rpr: Element | null, _c: Ctx): string | undefined {
   const t = attr(kid(rpr, 'latin'), 'typeface'); if (!t) return undefined;
   if (t === '+mj-lt') return 'head'; if (t === '+mn-lt') return 'body'; return t;
 }
-interface TextRes { paras: Para[]; size?: number; color?: string; font?: string; align?: Para['al']; lh?: number; va?: 't' | 'm' | 'b'; pad: number; auto: boolean; link?: string; caps?: boolean }
+interface TextRes { tdir?: 'up' | 'down'; paras: Para[]; size?: number; color?: string; font?: string; align?: Para['al']; lh?: number; va?: 't' | 'm' | 'b'; pad: number; auto: boolean; link?: string; caps?: boolean }
 function textOf(tx: Element | null, c: Ctx, role: 'title' | 'body' | 'other', lst: Element | null): TextRes | null {
   if (!tx) return null;
   const paras: Para[] = []; let size: number | undefined, color: string | undefined, font: string | undefined, lh: number | undefined, link: string | undefined, caps = false;
@@ -125,7 +125,8 @@ function textOf(tx: Element | null, c: Ctx, role: 'title' | 'body' | 'other', ls
   const bp = kid(tx, 'bodyPr'); const pad = (num(bp, 'lIns', 91440) + num(bp, 'tIns', 45720)) / 2 / EMU * c.scale;
   const anchor = attr(bp, 'anchor'); const va = anchor === 'ctr' ? 'm' : anchor === 'b' ? 'b' : 't';
   const fallback = defSz(0) ?? (role === 'title' ? c.styles.title : role === 'body' ? c.styles.body : c.styles.other);
-  return { paras, size: size ?? fallback, color, font, align: undefined, lh, va, pad: Math.round(pad), auto: !!kid(bp, 'normAutofit'), link, caps };
+  const vert = attr(bp, 'vert'); const tdir = vert === 'vert' ? 'down' as const : vert === 'vert270' ? 'up' as const : undefined;
+  return { paras, tdir, size: size ?? fallback, color, font, align: undefined, lh, va, pad: Math.round(pad), auto: !!kid(bp, 'normAutofit'), link, caps };
 }
 const scaleSize = (z: number | undefined, c: Ctx) => (z ? Math.round(z * c.scale) : undefined);
 
@@ -180,7 +181,7 @@ async function spToEl(n: Element, grp: Grp, c: Ctx, out: El[]) {
   } else if (textLike) {
     el = newEl('text', { ...common, fill: fp.paint ?? null, stroke, rad: geom === 'roundRect' ? Math.round(Math.min(common.w, common.h) * 0.16) : undefined });
   } else el = newEl('shape', { ...common, shape: kind ?? 'rect', fill: fp.paint === undefined ? null : fp.paint, stroke });
-  if (hasText && tx) Object.assign(el, { paras: tx.paras, size: scaleSize(tx.size, c), color: tx.color ?? (role === 'title' ? 'th:text' : 'th:text'), font: tx.font ?? (role === 'title' ? 'head' : 'body'), lh: tx.lh, va: tx.va, pad: tx.pad, auto: tx.auto || undefined, url: tx.link, caps: tx.caps || undefined });
+  if (hasText && tx) Object.assign(el, { paras: tx.paras, size: scaleSize(tx.size, c), color: tx.color ?? (role === 'title' ? 'th:text' : 'th:text'), font: tx.font ?? (role === 'title' ? 'head' : 'body'), lh: tx.lh, va: tx.va, pad: tx.pad, tdir: tx.tdir, auto: tx.auto || undefined, url: tx.link, caps: tx.caps || undefined });
   if (!hasText && el.k === 'shape' && !el.paras) el.paras = undefined;
   const sh = kid(sp, 'effectLst', 'outerShdw');
   if (sh) { const d = num(sh, 'dist') / EMU * c.scale, a = (num(sh, 'dir') / 60000) * Math.PI / 180; el.shadow = { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d), b: Math.round(num(sh, 'blurRad') / EMU * c.scale), c: colorOf(sh, c) ?? '#00000066' }; }

@@ -1,5 +1,5 @@
 import type { Deck, El, Slide } from './model';
-import { newDeck, newEl, newSlide, para, paras, SIZES, uid } from './model';
+import { newDeck, newEl, newSlide, para, paras, plain, SIZES, uid } from './model';
 import { ILLUSTRATIONS } from './illustrations';
 import { defaultChart } from './charts';
 import { THEMES } from './themes';
@@ -61,6 +61,24 @@ export const LAYOUTS: Layout[] = [
 ];
 export const layoutById = (id: string) => LAYOUTS.find((l) => l.id === id) ?? LAYOUTS[0]!;
 
+/** Puts a slide onto another layout. What the person wrote or added stays; only untouched sample pieces of the old layout go. */
+export function mergeLayout(cur: El[], old: El[], fresh: El[]): El[] {
+  const same = (a: El, b: El) => a.k === b.k && a.name === b.name;
+  const body = (e: El) => JSON.stringify([plain(e.paras), e.chart ?? null, e.table ?? null, e.src ?? null, e.ill ?? null]);
+  const rest = [...cur], samples = [...old], out: El[] = [];
+  const sample = new Set<El>();
+  for (const e of cur) { const i = samples.findIndex((o) => same(o, e)); if (i >= 0) { if (body(samples[i]!) === body(e)) sample.add(e); samples.splice(i, 1); } }
+  for (const n of fresh) {
+    const i = rest.findIndex((e) => same(e, n) && !!e.name); const e = i >= 0 ? rest.splice(i, 1)[0]! : undefined;
+    out.push(e ? { ...n, id: e.id, ...(sample.has(e) ? {} : { ...(e.paras ? { paras: e.paras } : {}), ...(e.chart ? { chart: e.chart } : {}), ...(e.table ? { table: e.table } : {}), ...(e.ill ? { ill: e.ill } : {}) }) } : { ...n, id: uid() });
+  }
+  return [...out, ...rest.filter((e) => !sample.has(e))];
+}
+/** The slide's main text or chart, if it still holds only the sample words of its layout: new things may take its place. */
+export function untouched(s: Slide, d: Deck): El | undefined {
+  if (!s.layout) return undefined; const old = layoutById(s.layout).build(d);
+  return s.els.find((e) => (e.k === 'text' || e.k === 'chart') && e.w * e.h > d.w * d.h * 0.2 && !/title/i.test(e.name ?? '') && old.some((o) => o.k === e.k && o.name === e.name && plain(o.paras) === plain(e.paras) && JSON.stringify(o.chart ?? null) === JSON.stringify(e.chart ?? null)));
+}
 export function slideFromLayout(id: string, d: Deck): Slide {
   const l = layoutById(id);
   const s = newSlide({ layout: id, els: l.build(d).map((e) => ({ ...e, id: uid() })) });

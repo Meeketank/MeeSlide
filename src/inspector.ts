@@ -9,7 +9,8 @@ import { FX, EASES, TRANSITIONS, fxById, previewSlide } from './anim';
 import { THEMES, col, themeById, themeOf } from './themes';
 import { ILL_STYLES, ILLUSTRATIONS } from './illustrations';
 import { SHAPE_LIST } from './shapes';
-import { LAYOUTS } from './layouts';
+import { icon, fxIcon, trIcon } from './icons';
+import { layoutGallery } from './layoutpick';
 import { defaultChart } from './charts';
 import type { Canvas } from './canvas';
 import type { ChartKind } from './model';
@@ -20,7 +21,7 @@ export const FONTS: { v: string; label: string }[] = [
   { v: 'Syne', label: 'Syne (artsy)' }, { v: 'Bungee', label: 'Bungee (loud)' }, { v: 'Caveat', label: 'Caveat (handwritten)' }, { v: 'DM Serif Display', label: 'DM Serif' }, { v: 'Playfair Display', label: 'Playfair' },
   { v: 'Space Mono', label: 'Space Mono' }, { v: 'Georgia', label: 'Georgia' }, { v: 'Arial', label: 'Arial' }, { v: 'Courier New', label: 'Courier New' }, { v: 'Impact', label: 'Impact' },
 ];
-const TEXT_STYLES: { name: string; p: Partial<El> }[] = [
+export const TEXT_STYLES: { name: string; p: Partial<El> }[] = [
   { name: 'Plain', p: { tgrad: undefined, tstroke: null, tshadow: null } },
   { name: 'Sunset', p: { tgrad: ['#ff9a44', '#ff3d77', '#7c3aed'], tstroke: null, tshadow: null } },
   { name: 'Aurora', p: { tgrad: ['#22d3ee', '#a78bfa', '#f472b6'], tstroke: null, tshadow: null } },
@@ -33,6 +34,7 @@ const TEXT_STYLES: { name: string; p: Partial<El> }[] = [
   { name: 'Chrome', p: { tgrad: ['#ffffff', '#9ca3af', '#ffffff', '#6b7280'], tstroke: null, tshadow: null } },
 ];
 
+const layoutThumbs = () => layoutGallery(applyLayout, S.slide.layout);
 const sec = (t: string, ...k: (Node | null)[]) => h('section.isec', h('h4', t), ...k);
 const row = (label: string, ...c: (Node | null)[]) => h('div.row2', h('span', label), ...c);
 
@@ -42,8 +44,8 @@ export class Inspector {
   body = h('div.ibody');
   constructor(host: HTMLElement, private cv: Canvas) {
     const tabs = h('div.itabs');
-    ([['design', 'Design', 'palette'], ['animate', 'Animate', 'fx'], ['slide', 'Slide', 'film'], ['theme', 'Theme', 'wand']] as const).forEach(([k, n, i]) => {
-      const b = h('button', { 'data-tab': k, onclick: () => { this.tab = k; this.render(); } }, ic(i, 16), h('span', n)); tabs.append(b);
+    ([['design', 'Format'], ['animate', 'Animate'], ['slide', 'Slide'], ['theme', 'Theme']] as const).forEach(([k, n]) => {
+      const b = h('button', { 'data-tab': k, onclick: () => { this.tab = k; this.render(); } }, h('span', n)); tabs.append(b);
     });
     this.root.append(tabs, this.body); host.append(this.root);
     const re = () => this.render();
@@ -64,7 +66,7 @@ export class Inspector {
   private design() {
     const els = S.els(), b = this.body;
     if (!els.length) {
-      b.append(h('div.empty', h('div.big', '👆'), h('p', 'Click something on the slide to style it, or add from the toolbar above.')), sec('Slide layout', this.layoutGrid()));
+      b.append(h('div.empty', icon('pointer', 40), h('p', 'Click something on the slide to change how it looks.')), sec('Slide layout', layoutThumbs()));
       return;
     }
     const e = els[0]!, multi = els.length > 1;
@@ -84,14 +86,14 @@ export class Inspector {
     if (!multi && e.k !== 'embed') b.append(sec('Link', h('input.wide', { value: e.url ?? '', placeholder: 'https://… or #3 for slide 3', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^(https?:\/\/|mailto:|#\d+$)/i.test(v)) { toast('Links start with https://, mailto: or #slide number.', 'err'); return; } setProps({ url: v || undefined }); } }), h('p.hint', 'Click it while presenting to open it.')));
   }
   private arrange(els: El[], multi: boolean) {
-    const btn = (i: string, t: string, f: () => void) => h('button.ib', { title: t, 'aria-label': t, onclick: f }, ic(i, 17));
+    const btn = (i: string, t: string, f: () => void) => h('button.ib', { title: t, 'aria-label': t, onclick: f }, icon(i, 17));
     const e = els[0]!;
     return sec('Arrange', h('div.btns',
-      btn('up', 'Bring to front', () => reorder('front')), btn('layers', 'Bring forward', () => reorder('forward')), btn('down', 'Send to back', () => reorder('back')),
+      btn('front', 'Bring to front', () => reorder('front')), btn('forward', 'Bring forward', () => reorder('forward')), btn('back', 'Send to back', () => reorder('back')),
       btn('copy', 'Duplicate', () => duplicateSelection()), btn(e.lock ? 'lock' : 'lock', e.lock ? 'Unlock' : 'Lock', () => { setProps({ lock: !e.lock }); }), btn(e.hide ? 'eyeoff' : 'eye', e.hide ? 'Show' : 'Hide', () => { setProps({ hide: !e.hide }); }), btn('trash', 'Delete', () => deleteSelection())),
-      h('div.btns', ...(['l', 'c', 'r', 't', 'm', 'b'] as const).map((a, i) => h('button.ib.txt', { title: 'Align ' + ['left', 'centre', 'right', 'top', 'middle', 'bottom'][i], onclick: () => align(a) }, ['⇤', '⇹', '⇥', '⤒', '↕', '⤓'][i]))),
+      h('div.btns', ...(['l', 'c', 'r', 't', 'm', 'b'] as const).map((a, i) => h('button.ib', { title: 'Align ' + ['left', 'centre', 'right', 'top', 'middle', 'bottom'][i], 'aria-label': 'Align ' + ['left', 'centre', 'right', 'top', 'middle', 'bottom'][i], onclick: () => align(a) }, icon(['oleft', 'ocentre', 'oright', 'otop', 'omiddle', 'obottom'][i]!, 17)))),
       multi ? h('div.btns', h('button.btn.sm', { onclick: () => distribute('h') }, 'Space across'), h('button.btn.sm', { onclick: () => distribute('v') }, 'Space down'), h('button.btn.sm', { onclick: () => matchSize('both') }, 'Same size')) : null,
-      h('div.btns', h('button.btn.sm', { onclick: () => flip('x') }, '⇋ Flip'), h('button.btn.sm', { onclick: () => flip('y') }, '⇅ Flip')));
+      h('div.btns', h('button.btn.sm', { onclick: () => flip('x') }, icon('fliph', 16), 'Flip across'), h('button.btn.sm', { onclick: () => flip('y') }, icon('flipv', 16), 'Flip down')));
   }
   private geometry(e: El) {
     const num = (label: string, v: number, key: 'x' | 'y' | 'w' | 'h' | 'r') => h('label.n', h('span', label), h('input', { type: 'number', value: String(Math.round(v)), onchange: (ev: Event) => { let x = +(ev.target as HTMLInputElement).value || 0; if (key === 'w' || key === 'h') x = Math.max(8, x); setProps({ [key]: x } as Partial<El>, 'geo'); } }));
@@ -169,7 +171,7 @@ export class Inspector {
   }
   private tableSec(e: El) {
     const t = e.table!; const upd = () => commit('table');
-    return sec('Table', h('div.btns', h('button.btn.sm', { onclick: () => this.cv.onTable?.(e) }, '✎ Edit cells'), h('button.btn.sm', { onclick: () => { t.rows.push(t.rows[0]!.map(() => '')); e.h += 56; upd(); } }, '+ Row'), h('button.btn.sm', { onclick: () => { if (t.rows.length > 1) { t.rows.pop(); e.h = Math.max(60, e.h - 56); upd(); } } }, '− Row'),
+    return sec('Table', h('div.btns', h('button.btn.sm', { onclick: () => this.cv.onTable?.(e) }, 'Edit cells'), h('button.btn.sm', { onclick: () => { t.rows.push(t.rows[0]!.map(() => '')); e.h += 56; upd(); } }, '+ Row'), h('button.btn.sm', { onclick: () => { if (t.rows.length > 1) { t.rows.pop(); e.h = Math.max(60, e.h - 56); upd(); } } }, '− Row'),
       h('button.btn.sm', { onclick: () => { t.rows.forEach((r) => r.push('')); upd(); } }, '+ Col'), h('button.btn.sm', { onclick: () => { if (t.rows[0]!.length > 1) { t.rows.forEach((r) => r.pop()); upd(); } } }, '− Col')),
       h('div.btns', colorBtn('Header', t.hc, (c) => { t.hc = c; upd(); }), colorBtn('Stripes', t.bc, (c) => { t.bc = c; upd(); }), colorBtn('Lines', t.line, (c) => { t.line = c; upd(); })),
       slider('Text size', t.size, 10, 60, 1, (v) => { t.size = v; upd(); }, 'px'),
@@ -192,14 +194,10 @@ export class Inspector {
       h('label.chk', h('input', { type: 'checkbox', checked: c.legend, onchange: (ev: Event) => { c.legend = (ev.target as HTMLInputElement).checked; upd(); } }), 'Legend'), h('label.chk', h('input', { type: 'checkbox', checked: c.values, onchange: (ev: Event) => { c.values = (ev.target as HTMLInputElement).checked; upd(); } }), 'Show values'),
       h('button.btn.sm', { onclick: () => { e.chart = defaultChart(c.kind); upd(); } }, 'Reset sample data'));
   }
-  private layoutGrid() {
-    return h('div.lgrid', ...LAYOUTS.map((l) => h('button.lay', { title: l.name, onclick: () => applyLayout(l.id) }, h('span', l.name))));
-  }
-
   // ---------------------------------------------------------------- animate
   private animate() {
     const s = S.slide, b = this.body, els = S.els();
-    const mkgrid = (kind: 'in' | 'emph' | 'out', title: string) => sec(title, h('div.fxgrid', ...FX.filter((f) => f.kind === kind).map((f) => h('button.fxb', { title: f.label, disabled: !els.length, onclick: () => { addAnim(f.id); void this.preview(); } }, h('span.e', f.emoji), h('span', f.label)))));
+    const mkgrid = (kind: 'in' | 'emph' | 'out', title: string) => sec(title, h('div.fxgrid', ...FX.filter((f) => f.kind === kind).map((f) => h('button.fxb', { title: f.label, disabled: !els.length, onclick: () => { addAnim(f.id); void this.preview(); } }, fxIcon(f.id, f.kind), h('span', f.label)))));
     b.append(h('div.hint.pad', els.length ? 'Pick an effect to add it to the selected object. It plays when you present.' : 'Select an object on the slide, then pick an effect.'),
       h('div.btns.pad', h('button.btn.pri', { onclick: () => void this.preview() }, ic('play', 15), ' Preview animations')),
       sec('Animation order', this.animList()), mkgrid('in', 'Entrance'), mkgrid('emph', 'Emphasis'), mkgrid('out', 'Exit'));
@@ -214,7 +212,7 @@ export class Inspector {
       const el = s.els.find((e) => e.id === a.el); const f = fxById(a.fx);
       const open = this.openAnim === a.id;
       const item = h('div.aitem' + (S.sel.includes(a.el) ? '.sel' : ''),
-        h('div.ahead', { onclick: () => { this.openAnim = open ? '' : a.id; if (el) select([el.id]); this.render(); } }, h('span.n', String(i + 1)), h('span.e', f?.emoji ?? '✨'), h('div.t', h('b', f?.label ?? a.fx), h('small', (el?.name || el?.k || '?') + ' · ' + ({ click: 'On click', with: 'With previous', after: 'After previous' })[a.trig])),
+        h('div.ahead', { onclick: () => { this.openAnim = open ? '' : a.id; if (el) select([el.id]); this.render(); } }, h('span.n', String(i + 1)), fxIcon(a.fx, a.kind, 22), h('div.t', h('b', f?.label ?? a.fx), h('small', (el?.name || el?.k || '?') + ' · ' + ({ click: 'On click', with: 'With previous', after: 'After previous' })[a.trig])),
           h('button.ib', { 'aria-label': 'Move up', onclick: (ev: Event) => { ev.stopPropagation(); if (i > 0) { [s.anims[i - 1], s.anims[i]] = [s.anims[i]!, s.anims[i - 1]!]; commit(); this.render(); } } }, ic('up', 14)),
           h('button.ib', { 'aria-label': 'Move down', onclick: (ev: Event) => { ev.stopPropagation(); if (i < s.anims.length - 1) { [s.anims[i + 1], s.anims[i]] = [s.anims[i]!, s.anims[i + 1]!]; commit(); this.render(); } } }, ic('down', 14)),
           h('button.ib', { 'aria-label': 'Remove', onclick: (ev: Event) => { ev.stopPropagation(); s.anims.splice(i, 1); commit(); this.render(); } }, ic('x', 14))));
@@ -224,7 +222,7 @@ export class Inspector {
         row('Feel', h('select', { onchange: (ev: Event) => { a.ease = (ev.target as HTMLSelectElement).value; commit(); } }, ...Object.entries(EASES).map(([n, v]) => h('option', { value: v, selected: a.ease === v }, n)))),
         a.kind === 'in' ? row('Text by', h('select', { onchange: (ev: Event) => { a.by = (ev.target as HTMLSelectElement).value as 'all'; commit(); } }, h('option', { value: 'all', selected: !a.by || a.by === 'all' }, 'Whole object'), h('option', { value: 'word', selected: a.by === 'word' }, 'Word by word'), h('option', { value: 'letter', selected: a.by === 'letter' }, 'Letter by letter'))) : null,
         a.kind === 'emph' ? row('Repeat', h('select', { onchange: (ev: Event) => { a.rep = +(ev.target as HTMLSelectElement).value; commit(); } }, ...[[1, 'Once'], [2, 'Twice'], [3, '3 times'], [0, 'Forever']].map(([v, n]) => h('option', { value: String(v), selected: (a.rep ?? 1) === v }, String(n))))) : null,
-        h('button.btn.sm', { onclick: () => void this.preview() }, '▶ Play')));
+        h('button.btn.sm', { onclick: () => void this.preview() }, 'Play')));
       list.append(item);
     });
     return list;
@@ -242,13 +240,13 @@ export class Inspector {
       h('div.btns', colorBtn('Effect colour', s.bg.fxc?.[0], (c) => { s.bg = { ...s.bg, fxc: [c, s.bg.fxc?.[1] ?? 'th:a2', s.bg.fxc?.[2] ?? 'th:a3'] }; commit(); })),
       h('button.btn.sm', { onclick: () => { d.slides.forEach((x) => { x.bg = clone(s.bg); }); commit(); toast('Background applied to every slide.'); } }, 'Use on all slides')));
     const tr = s.tr;
-    b.append(sec('Transition', h('div.trgrid', ...TRANSITIONS.map((t) => h('button.trb' + (tr.fx === t.id ? '.on' : '') + (t.hot ? '.hot' : ''), { title: t.label, onclick: () => { s.tr = { ...tr, fx: t.id, dir: t.dirs ? tr.dir ?? 'l' : undefined }; commit(); void this.tryTransition(); } }, h('span.e', t.emoji), h('span', t.label)))),
+    b.append(sec('Transition', h('div.trgrid', ...TRANSITIONS.map((t) => h('button.trb' + (tr.fx === t.id ? '.on' : '') + (t.hot ? '.hot' : ''), { title: t.label, onclick: () => { s.tr = { ...tr, fx: t.id, dir: t.dirs ? tr.dir ?? 'l' : undefined }; commit(); void this.tryTransition(); } }, trIcon(t.id, 38), h('span', t.label)))),
       TRANSITIONS.find((t) => t.id === tr.fx)?.dirs ? row('From', seg([{ v: 'l', label: '→', title: 'From the right' }, { v: 'r', label: '←', title: 'From the left' }, { v: 'u', label: '↑', title: 'From the bottom' }, { v: 'd', label: '↓', title: 'From the top' }], tr.dir ?? 'l', (v) => { s.tr = { ...tr, dir: v }; commit(); })) : null,
       tr.fx === 'morph' ? h('p.hint', 'Morph glides matching objects from the last slide into place. Duplicate a slide and move things: they match automatically.') : null,
       slider('Speed (length)', tr.dur, 100, 3000, 50, (v) => { s.tr = { ...tr, dur: v }; commit('trdur'); }, 'ms'),
       slider('Auto-advance after', tr.auto ?? 0, 0, 60, 1, (v) => { s.tr = { ...tr, auto: v || null }; commit('trauto'); }, 's'),
-      h('div.btns', h('button.btn.sm', { onclick: () => void this.tryTransition() }, '▶ Try it'), h('button.btn.sm', { onclick: () => { d.slides.forEach((x) => { x.tr = clone(s.tr); }); commit(); toast('Transition applied to every slide.'); } }, 'Use on all slides'))));
-    b.append(sec('Layout', this.layoutGrid()));
+      h('div.btns', h('button.btn.sm', { onclick: () => void this.tryTransition() }, 'Try it'), h('button.btn.sm', { onclick: () => { d.slides.forEach((x) => { x.tr = clone(s.tr); }); commit(); toast('Transition applied to every slide.'); } }, 'Use on all slides'))));
+    b.append(sec('Layout', layoutThumbs()));
     b.append(sec('Slide options', h('label.chk', h('input', { type: 'checkbox', checked: !!s.hide, onchange: (ev: Event) => { s.hide = (ev.target as HTMLInputElement).checked; commit(); } }), 'Hide this slide while presenting'),
       row('Slide numbers', h('input', { type: 'checkbox', checked: !!S.deck.foot?.num, onchange: (ev: Event) => { S.deck.foot = { ...S.deck.foot, num: (ev.target as HTMLInputElement).checked }; commit('foot'); } })),
       row('Footer text', h('input', { value: S.deck.foot?.text ?? '', placeholder: 'Shown on every slide', onchange: (ev: Event) => { S.deck.foot = { ...S.deck.foot, text: (ev.target as HTMLInputElement).value }; commit('foot'); } })),
@@ -261,7 +259,7 @@ export class Inspector {
     for (const n of [from, to]) { n.style.position = 'absolute'; n.style.left = '0'; n.style.top = '0'; }
     const keep = st.firstChild; st.replaceChildren(from, to); await runTransition(st, from, to, S.slide.tr, true, S.deck.w, S.deck.h); st.replaceChildren(keep!);
   }
-  private resize(k: string) {
+  resize(k: string) {
     const z = SIZES[k]; if (!z) return; const d = S.deck, fx = z.w / d.w, fy = z.h / d.h, fs = Math.min(fx, fy);
     d.slides.forEach((s) => s.els.forEach((e) => { e.x = Math.round(e.x * fx); e.y = Math.round(e.y * fy); e.w = Math.round(e.w * fx); e.h = Math.round(e.h * fy); if (e.size) e.size = Math.round(e.size * fs); }));
     d.w = z.w; d.h = z.h; commit(); this.cv.render(); toast('Slide size changed. Check each slide.');
@@ -283,7 +281,7 @@ export class Inspector {
       h('p.hint', 'Everything that uses theme colours updates at once. Your own colours stay as you set them.'),
       d.customTheme ? h('button.btn.sm', { onclick: () => { d.customTheme = null; d.theme = THEMES[0]!.id; commit(); } }, 'Back to a ready-made theme') : null));
     b.append(sec('Whole-deck tools', h('div.btns', h('button.btn.sm', { onclick: () => { const t = themeById(d.theme, d); d.slides.forEach((s) => { s.bg = { paint: 'th:bg', fx: 'theme' }; }); commit(); toast(`Backgrounds reset to ${t.name}.`); } }, 'Reset backgrounds to theme'),
-      h('button.btn.sm', { onclick: () => { const k = d.slides.length; d.slides.push(newSlide()); d.slides.pop(); void k; this.shuffleColors(); } }, '🎲 Surprise me'))));
+      h('button.btn.sm', { onclick: () => { const k = d.slides.length; d.slides.push(newSlide()); d.slides.pop(); void k; this.shuffleColors(); } }, 'Surprise me'))));
   }
   private shuffleColors() {
     const d = S.deck; const picks = THEMES.filter((t) => !t.dark === !themeOf(d).dark); const t = picks[Math.floor(Math.random() * picks.length)]!;
