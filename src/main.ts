@@ -44,7 +44,7 @@ import { h, ic, toast } from './dom';
 import { createHome } from './home';
 import { createEditor } from './editor';
 import { startAnalytics } from './account/account';
-import { openDeck, loadDeck, S, on } from './store';
+import { openDeck, loadDeck, saveNow, S, on } from './store';
 import { openFromDrive } from './drive';
 import { startSync } from './sync';
 
@@ -81,3 +81,14 @@ const open = q.get('open');
 if (open) { history.replaceState(null, '', location.pathname); void openFromDrive(open).then((d) => { openDeck(d); enter(); }).catch((e) => toast((e as Error).message, 'err')); }
 void loadDeck; void S;
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+
+// A phone keeps the page open for days. When it comes back into view, see whether a newer MeeSlide is online.
+let asked = 0;
+document.addEventListener('visibilitychange', async () => {
+  const mine = document.querySelector<HTMLScriptElement>('script[src^="/assets/"]')?.getAttribute('src'); if (document.hidden || !mine || Date.now() - asked < 60_000) return; asked = Date.now();
+  try {
+    const page = await (await fetch('/', { cache: 'no-store' })).text(); if (!page.includes('/assets/') || page.includes(mine)) return;
+    if (home.shown && !document.querySelector('.mback')) { location.reload(); return; }
+    if (!document.querySelector('.newver')) { const b = h('button.btn.pri.newver', { onclick: async () => { await saveNow(); location.reload(); } }, 'New version ready. Tap to update'); document.body.append(b); }
+  } catch { /* offline */ }
+});

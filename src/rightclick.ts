@@ -45,3 +45,20 @@ document.addEventListener('contextmenu', (e) => {
   if (t.closest('.pop,.mback,#splash')) return;
   for (const s of sources) { const items = s(t); if (items) { openMenu(e, items); return; } }
 });
+
+// ---- long press: a finger held still opens the same menus. An iPhone sends no event for it, so it is timed here. ----
+let timer = 0, from: { x: number; y: number } | null = null, own = false, last = 0;
+const drop = () => { clearTimeout(timer); from = null; };
+document.addEventListener('touchstart', (e) => {
+  drop(); const t = e.target as HTMLElement, p = e.touches[0]!;
+  if (e.touches.length !== 1 || fieldAt(t) || t.closest('input,select,.pop')) return;
+  from = { x: p.clientX, y: p.clientY };
+  timer = window.setTimeout(() => { from = null; last = Date.now(); own = true;
+    t.addEventListener('touchend', (x) => { if (x.cancelable) x.preventDefault(); }, { passive: false, once: true }); // no tap after a long press. On the element itself, as the menu may redraw the list it is in
+     t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.clientX, clientY: p.clientY, button: 2 })); own = false; navigator.vibrate?.(12); }, 480);
+}, { passive: true });
+document.addEventListener('touchmove', (e) => { const p = e.touches[0]!; if (from && Math.hypot(p.clientX - from.x, p.clientY - from.y) > 10) drop(); }, { passive: true });
+document.addEventListener('touchend', drop, { passive: true });
+document.addEventListener('touchcancel', drop);
+// Android sends its own event as well: whichever comes first opens the menu
+document.addEventListener('contextmenu', (e) => { if (own) return; if (Date.now() - last < 1200) { e.preventDefault(); e.stopImmediatePropagation(); } else drop(); }, true);

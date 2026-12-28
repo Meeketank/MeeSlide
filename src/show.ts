@@ -33,6 +33,7 @@ export function startShow(host: HTMLElement, deck: Deck, o: ShowOpts = {}): Show
   const cnt = mk('cnt');
   const bPen = btn('<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', 'Pen (P)', () => setTool(tool === 'pen' ? '' : 'pen')), bLas = btn('<circle cx="12" cy="12" r="3" fill="#ff4d5e" stroke="none"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>', 'Laser (L)', () => setTool(tool === 'laser' ? '' : 'laser'));
   hud.append(btn('<path d="M15 5l-7 7 7 7"/>', 'Back', () => goBack()), cnt, btn('<path d="M9 5l7 7-7 7"/>', 'Next', () => go()), btn('<rect x="4" y="5" width="7" height="6" rx="1"/><rect x="13" y="5" width="7" height="6" rx="1"/><rect x="4" y="13" width="7" height="6" rx="1"/><rect x="13" y="13" width="7" height="6" rx="1"/>', 'All slides (G)', () => toggle('showgrid')), btn('<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>', 'Notes (N)', () => toggle('shownotes')), bLas, bPen, btn('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', 'Timer (T)', () => toggle('showtimer')), btn('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', 'Full screen (F)', () => fs()), btn('<path d="M6 6l12 12M18 6L6 18"/>', 'Leave (Esc)', () => exit()));
+  if (!document.fullscreenEnabled) hud.querySelector('[aria-label^="Full screen"]')?.remove(); // an iPhone has no full screen for pages
   if (o.hideUi) hud.style.display = 'none';
   root.append(stage, ink, dot, bar, notes, timer, grid, help, jump, black, endmsg, hud); host.append(root);
 

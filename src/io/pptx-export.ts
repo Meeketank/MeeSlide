@@ -39,16 +39,30 @@ const shadowXml = (s: Shadow | undefined, t: Theme) => { if (!s) return ''; cons
 const PRST: Partial<Record<ShapeKind, string>> = { rect: 'rect', round: 'roundRect', pill: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', pentagon: 'pentagon', hexagon: 'hexagon', star: 'star5', burst: 'star12', arrow: 'rightArrow', chevron: 'chevron', heart: 'heart', cloud: 'cloud', bubble: 'wedgeRoundRectCallout', moon: 'moon', bolt: 'lightningBolt', plus: 'mathPlus', ring: 'donut', sparkle: 'star4', trapezoid: 'trapezoid', parallelogram: 'parallelogram', cross: 'mathMultiply', rtriangle: 'rtTriangle', octagon: 'octagon', star6: 'star6', star8: 'star8', teardrop: 'teardrop', frame: 'frame', corner: 'corner', arrowl: 'leftArrow', arrowu: 'upArrow', arrowd: 'downArrow', arrowlr: 'leftRightArrow', homeplate: 'homePlate', oval: 'wedgeEllipseCallout', document: 'flowChartDocument', minus: 'mathMinus', equals: 'mathEqual', bracel: 'leftBrace', bracer: 'rightBrace' };
 
 const fontName = (f: string | undefined, t: Theme) => { const n = !f || f === 'body' ? t.body : f === 'head' ? t.head : f; return n.replace(' Variable', ''); };
+/** The nearest PowerPoint has to the lettering effects: a glow or one shadow. */
+function textEffect(e: El, t: Theme, size: number): string {
+  const c = e.tfxc ?? 'th:a2', shd = (x: number, y: number, b: number, k: string, a = 1) => `<a:effectLst><a:outerShdw blurRad="${EMU(b)}" dist="${EMU(Math.hypot(x, y))}" dir="${Math.round((((Math.atan2(y, x) * 180) / Math.PI + 360) % 360) * 60000)}" algn="tl" rotWithShape="0">${clr(k, t, a)}</a:outerShdw></a:effectLst>`;
+  switch (e.tfx) {
+    case 'lift': return shd(0, size * 0.05, size * 0.16, '#000000', 0.5);
+    case 'splice': return shd(size * 0.055, size * 0.055, 0, c);
+    case 'echo': return shd(size * 0.07, size * 0.07, 0, c, 0.4);
+    case 'glitch': return shd(size * 0.035, size * 0.015, 0, '#ff2bd6');
+    case 'neon': return `<a:effectLst><a:glow rad="${EMU(size * 0.25)}">${clr(c, t, 0.5)}</a:glow></a:effectLst>`;
+    case 'block': return shd(size * 0.08, size * 0.08, 0, c);
+    default: return e.tshadow ? shd(e.tshadow.x, e.tshadow.y, e.tshadow.b, e.tshadow.c) : '';
+  }
+}
 function runXml(r: Run, e: El, t: Theme, ctx: Ctx, link?: string): string {
+  const op = e.op ?? 1;
   const size = r.z ?? e.size ?? 32; const attrs = [`lang="en-US"`, `sz="${Math.max(100, Math.round(size * 75))}"`];
   if (r.b || (e.font === 'head' && t.headW >= 700)) attrs.push('b="1"'); if (r.i) attrs.push('i="1"'); if (r.u) attrs.push('u="sng"'); if (r.s) attrs.push('strike="sngStrike"'); if (r.v) attrs.push(`baseline="${r.v === 'sup' ? 30000 : -25000}"`);
   if (e.caps || (e.font === 'head' && t.caps && e.caps !== false)) attrs.push('cap="all"');
   if (e.ls) attrs.push(`spc="${Math.round(e.ls * size * 75)}"`);
   const color = e.tgrad ? e.tgrad[0]! : r.c ?? e.color ?? 'th:text';
   const hl = r.hl ? `<a:highlight>${clr(r.hl, t)}</a:highlight>` : '';
-  const ln = e.tstroke ? `<a:ln w="${EMU(e.tstroke.w)}">${solid(e.tstroke.c, t)}</a:ln>` : '';
+  const hollow = e.tfx === 'hollow' || e.tfx === 'splice', ln = hollow ? `<a:ln w="${EMU(size * 0.028)}">${solid(color, t, op)}</a:ln>` : e.tstroke ? `<a:ln w="${EMU(e.tstroke.w)}">${solid(e.tstroke.c, t)}</a:ln>` : '';
   const lk = link ? `<a:hlinkClick r:id="${ctx.link(link)}"/>` : '';
-  return `<a:r><a:rPr ${attrs.join(' ')} dirty="0">${ln}${solid(color, t)}${hl}<a:latin typeface="${X(fontName(r.f ?? e.font, t))}"/><a:cs typeface="${X(fontName(r.f ?? e.font, t))}"/>${lk}</a:rPr><a:t>${X(r.t)}</a:t></a:r>`;
+  return `<a:r><a:rPr ${attrs.join(' ')} dirty="0">${ln}${hollow ? '<a:noFill/>' : solid(color, t, op)}${textEffect(e, t, size)}${hl}<a:latin typeface="${X(fontName(r.f ?? e.font, t))}"/><a:cs typeface="${X(fontName(r.f ?? e.font, t))}"/>${lk}</a:rPr><a:t>${X(r.t)}</a:t></a:r>`;
 }
 function paraXml(p: Para, e: El, t: Theme, ctx: Ctx, num: { n: number }): string {
   const size = e.size ?? 32, al = { l: 'l', c: 'ctr', r: 'r', j: 'just' }[p.al ?? 'l'];
@@ -87,6 +101,8 @@ async function elXml(e: El, deck: Deck, t: Theme, ctx: Ctx): Promise<string> {
   const id = ctx.nextId(), name = X(e.name || `${e.k} ${id}`);
   const linkAttr = e.url && /^https?:/i.test(e.url) && e.k !== 'text' ? `<a:hlinkClick r:id="${ctx.link(e.url)}"/>` : '';
   const op = e.op ?? 1;
+  if (e.blur && e.k !== 'media' && e.k !== 'embed') return pictureOf(e, deck, ctx); // PowerPoint has no blur to write
+  if (e.op !== undefined && e.op < 1 && (e.k === 'chart' || e.k === 'table')) return pictureOf(e, deck, ctx);
   if (e.k === 'text') {
     const fill = e.fill ? fillXml(e.fill, t, op) : '<a:noFill/>';
     return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e)}<a:prstGeom prst="${e.rad ? 'roundRect' : 'rect'}"><a:avLst>${e.rad ? `<a:gd name="adj" fmla="val ${Math.min(50000, Math.round((e.rad / Math.min(e.w, e.h)) * 100000))}"/>` : ''}</a:avLst></a:prstGeom>${fill}${lnXml(e.stroke, t)}${shadowXml(e.shadow, t)}</p:spPr>${bodyXml(e, t, ctx, 't')}</p:sp>`;
@@ -105,7 +121,7 @@ async function elXml(e: El, deck: Deck, t: Theme, ctx: Ctx): Promise<string> {
   }
   if (e.k === 'image') {
     const url = mediaUrl(e.src), d = bytesOfData(url);
-    const plain = d && /png|jpe?g|gif/.test(d.mime) && !e.mask && !e.filter && !e.rad && !e.stroke && !e.glow && !e.blur && (e.fit ?? 'cover') !== 'contain' && !(e.crop && e.crop[0] !== 1);
+    const plain = d && /png|jpe?g|gif/.test(d.mime) && !e.mask && !(e.filter && Object.keys(e.filter).length) && !e.rad && !e.stroke && !e.glow && !e.blur && (e.fit ?? 'cover') !== 'contain' && !(e.crop && e.crop[0] !== 1);
     if (!plain || !d) return pictureOf(e, deck, ctx);
     const ext = d.mime.includes('png') ? 'png' : d.mime.includes('gif') ? 'gif' : 'jpg'; const rid = ctx.media(d.bytes, ext);
     let src = '';

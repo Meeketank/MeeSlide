@@ -1,14 +1,14 @@
 // The "Add" drawer: shapes, illustrations, stickers, text styles, charts, tables and web embeds.
 import { h, ic, toast } from './dom';
 import { S } from './store';
-import { addEmbed, addEmoji, addIllustration, addImageFile, addShape, addTable, addText, addElement } from './actions';
-import { ILLUSTRATIONS, STICKERS, illSvg } from './illustrations';
+import { addEmbed, addEmoji, addImageFile, addShape, addTable, addText, addElement } from './actions';
+import { STICKERS } from './illustrations';
 import { SHAPE_LIST, LINEAR } from './shapes';
 import { shapeSvg } from './render';
 import { newEl } from './model';
 import { themeOf } from './themes';
 
-export type LibTab = 'text' | 'shapes' | 'art' | 'stickers' | 'tables' | 'more';
+export type LibTab = 'text' | 'shapes' | 'stickers' | 'tables' | 'more';
 
 export function buildLibrary(tab: LibTab, close: () => void): HTMLElement {
   const root = h('div.libbody');
@@ -32,17 +32,6 @@ export function buildLibrary(tab: LibTab, close: () => void): HTMLElement {
       const el = newEl('shape', { shape: s.k, w: 56, h: LINEAR.has(s.k) ? 16 : 56, fill: LINEAR.has(s.k) ? null : 'th:a1', stroke: LINEAR.has(s.k) ? { c: 'th:a1', w: 4 } : null });
       const b = h('button.libi', { title: s.label, 'aria-label': s.label, onclick: done(() => addShape(s.k)) }); b.innerHTML = shapeSvg(el, t); return b;
     })));
-  } else if (tab === 'art') {
-    const q = h('input.libq', { type: 'search', placeholder: 'Search: rocket, party, idea, money…', 'aria-label': 'Search illustrations' });
-    const grid = h('div.libgrid.art');
-    const draw = () => {
-      const w = q.value.toLowerCase().trim(); grid.replaceChildren();
-      for (const il of ILLUSTRATIONS.filter((i) => !w || (i.name + ' ' + i.tags).toLowerCase().includes(w))) {
-        const b = h('button.libi.big', { title: il.name, 'aria-label': il.name, onclick: done(() => addIllustration(il.id, il.loop)) }); b.innerHTML = illSvg(il.id, '#7c5cff', '#22d3ee', '#f472b6', 'loop-' + il.loop); grid.append(b, );
-      }
-      if (!grid.children.length) grid.append(h('p.hint', 'Nothing matches. Try another word.'));
-    };
-    q.oninput = draw; draw(); root.append(q, h('p.hint', 'They move on their own, and take your theme colours.'), grid);
   } else if (tab === 'stickers') {
     const q = h('input.libq', { type: 'text', placeholder: 'Paste any emoji here, then tap +', 'aria-label': 'Custom emoji' });
     root.append(h('div.crow', q, h('button.btn.sm', { onclick: () => { const v = q.value.trim(); if (v) addEmoji(v); } }, '+')), h('div.libgrid.emo', ...STICKERS.map((s) => h('button.libi.emoji', { onclick: done(() => addEmoji(s)), 'aria-label': 'Add ' + s }, s))));

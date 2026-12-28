@@ -697,14 +697,12 @@ export function designDeck(t: TplLike, look: LookLike): Deck {
       : kind === 'close' ? closing(d, b, concept, ctx)
       : inner(d, b, kind, ctx);
     const s: Slide = newSlide({ els, layout: 'design:' + concept.label + ':' + kind });
-    s.tr = { fx: t.tx, dur: 0.7, auto: null };
+    s.tr = { fx: t.tx, dur: 700, auto: null };
     // Staggered entrances: title first, then cards/rows cascade in.
-    let delay = 0.08;
     for (const e of els) {
-      if (e.name === 'Title') s.anims.push({ id: uid(), el: e.id, kind: 'in', trig: 'after', fx: t.an as never, dur: 0.7, delay: 0.05, ease: 'ease-out', by: 'all' });
+      if (e.name === 'Title') s.anims.push({ id: uid(), el: e.id, kind: 'in', trig: 'after', fx: t.an as never, dur: 700, delay: 50, ease: 'ease-out', by: 'all' });
       else if (/^(Card|Tier|Panel|Row|Step|Quadrant|Day|Track|Photo|Kpi|Stage|Funnel|Node|Pin|Swatch|Disc|Check dot|Orb|Art panel)$/.test(e.name ?? '')) {
-        s.anims.push({ id: uid(), el: e.id, kind: 'in', trig: 'after', fx: 'rise' as never, dur: 0.55, delay, ease: 'ease-out', by: 'all' });
-        delay = Math.min(delay + 0.09, 0.85);
+        s.anims.push({ id: uid(), el: e.id, kind: 'in', trig: s.anims.length ? 'with' : 'after', fx: 'rise' as never, dur: 550, delay: 90, ease: 'ease-out', by: 'all' });
       }
     }
     d.slides.push(s);

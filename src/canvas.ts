@@ -28,6 +28,8 @@ export class Canvas {
   grid = false; snapOn = true;
   onZoom?: () => void;
   onEditState?: (editing: boolean) => void;
+  onPaint?: () => void;
+  dragging() { return !!this.drag?.moved; }
   private drag: null | { kind: 'move' | 'resize' | 'rotate' | 'marquee'; sx: number; sy: number; start: { id: string; x: number; y: number; w: number; h: number; r: number }[]; h?: [number, number]; moved: boolean; shift?: boolean; mq?: { x: number; y: number } } = null;
   private pan: { id: number; x: number; y: number; l: number; t: number } | null = null; // one finger moving a slide that is bigger than its area
   private guides: { v?: number; h?: number }[] = [];
@@ -41,6 +43,7 @@ export class Canvas {
     this.wrap.addEventListener('dblclick', (e) => this.dbl(e));
     this.pinch();
     addEventListener('pointercancel', () => { this.pan = null; this.cancelDrag(); });
+    this.wrap.addEventListener('contextmenu', () => { this.pan = null; this.cancelDrag(); }); // a long press opened a menu
     this.wrap.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     this.wrap.addEventListener('drop', (e) => { const f = [...(e.dataTransfer?.files ?? [])].filter((x) => /^(image|audio|video)\//.test(x.type)); if (f.length) { e.preventDefault(); const p = this.pt(e); void (async () => { for (const x of f) { try { await (x.type.startsWith('image/') ? addImageFile(x, p) : addMediaFile(x, p)); } catch (er) { toast((er as Error).message, 'err'); } } })(); } });
     on('slide', () => { this.stopEdit(); this.render(); }); on('deck', () => this.render());
@@ -90,7 +93,8 @@ export class Canvas {
   private el(id: string) { return S.slide.els.find((e) => e.id === id); }
 
   // ---- selection overlay ------------------------------------------------------------------
-  paintOv() {
+  paintOv() { this.drawOv(); this.onPaint?.(); }
+  private drawOv() {
     this.ov.replaceChildren(); if (!S.deck) return;
     const els = S.els();
     this.slideEl?.querySelectorAll('.el.held').forEach((n) => n.classList.remove('held')); for (const e of els) if (!e.lock) this.nodeOf(e.id)?.classList.add('held'); // a finger drags what is selected and scrolls over the rest
@@ -101,7 +105,6 @@ export class Canvas {
       if (els.length === 1 && !e.lock && !this.editing) {
         for (const [n, hx, hy] of HANDLES) { const h = document.createElement('i'); h.className = 'hd hd-' + n; h.dataset.h = `${hx},${hy}`; h.style.left = (hx + 1) * 50 + '%'; h.style.top = (hy + 1) * 50 + '%'; b.append(h); }
         const ro = document.createElement('i'); ro.className = 'hd rot'; ro.dataset.h = 'rot'; b.append(ro);
-        if (e.k === 'chart') { const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'edb'; ed.textContent = 'Edit chart'; ed.onclick = () => this.onChart?.(e); b.append(ed); continue; }
         const lab = document.createElement('span'); lab.className = 'dim'; lab.textContent = `${Math.round(e.w)} × ${Math.round(e.h)}`; b.append(lab);
       }
     }
@@ -116,7 +119,7 @@ export class Canvas {
   // ---- pointer ---------------------------------------------------------------------------------
   private down(ev: PointerEvent) {
     if (ev.button === 2) return;
-    const t = ev.target as HTMLElement; if (t.closest('.edb')) return;
+    const t = ev.target as HTMLElement;
     const finger = ev.pointerType === 'touch', slide = () => { this.pan = ev.isPrimary ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, l: this.wrap.scrollLeft, t: this.wrap.scrollTop } : null; };
     if (this.editing && t.closest('.el') === this.editing.node.closest('.el')) return; // typing: let the browser place the caret
     if (this.editing) this.stopEdit();

@@ -1,9 +1,9 @@
 // The right-hand panel: Design, Animate, Slide and Theme tabs.
-import type { El, ImageFilter, ShapeKind } from './model';
+import type { El, ShapeKind } from './model';
 import { SIZES, clone, mediaBlobUrl, newSlide, para } from './model';
 import { h, ic, toast } from './dom';
 import { S, commit, on, select } from './store';
-import { align, addAnim, allRuns, applyLayout, deleteSelection, distribute, duplicateSelection, flip, matchSize, readImage, reorder, setBackgroundImage, setParaProps, setProps, toggleRun } from './actions';
+import { align, addAnim, allRuns, applyLayout, deleteSelection, distribute, duplicateSelection, flip, matchSize, reorder, setBackgroundImage, setParaProps, setProps, toggleRun } from './actions';
 import { colorBtn, modal, paintBtn, seg, slider } from './ui';
 import { FX, EASES, TRANSITIONS, fxById, previewSlide } from './anim';
 import { THEMES, col, themeById, themeOf } from './themes';
@@ -12,6 +12,9 @@ import { SHAPE_LIST } from './shapes';
 import { icon, fxIcon, trIcon } from './icons';
 import { layoutGallery } from './layoutpick';
 import { chartEditor, chartGallery } from './chartui';
+import { adjustPanel, blurPanel, colorsPanel, cropPanel, effectsPanel, filterPanel, hasColors, maskPanel, opacityPanel, panelBox, textFxPanel, type Panel } from './look';
+import { openElements } from './elements';
+import { swapPicture } from './quickbar';
 import type { Canvas } from './canvas';
 
 export const FONTS: { v: string; label: string }[] = [
@@ -56,12 +59,18 @@ export class Inspector {
     this.root.append(tabs, this.body); host.append(this.root);
     const re = () => this.render();
     on('sel', re); on('slide', re); on('deck', re);
-    on('change', () => { if (!this.root.contains(document.activeElement) || (document.activeElement as HTMLElement).tagName === 'BODY') this.render(); });
+    // A slider being dragged must stay the same slider. A phone gives it no focus, so watch the finger instead.
+    let held = false; this.root.addEventListener('pointerdown', () => { held = true; }); const off = () => { if (held) { held = false; setTimeout(() => { if (!this.root.contains(document.activeElement)) this.render(); }, 60); } };
+    addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); addEventListener('touchend', off, true);
+    on('change', () => { if (held) return; if (!this.root.contains(document.activeElement) || (document.activeElement as HTMLElement).tagName === 'BODY') this.render(); });
+    new ResizeObserver(() => { if (this.stale && this.root.offsetWidth) this.render(); }).observe(this.root);
     this.render();
   }
   go(tab: Inspector['tab']) { this.tab = tab; this.render(); }
+  private stale = false; // nothing is drawn while the panel is closed; opening it catches up
   render() {
     if (!S.deck) return;
+    this.stale = !this.root.offsetWidth; if (this.stale) return;
     this.root.querySelectorAll<HTMLElement>('.itabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     const sc = this.body.scrollTop; this.body.replaceChildren();
     if (this.tab === 'design') this.design(); else if (this.tab === 'animate') this.animate(); else if (this.tab === 'slide') this.slide(); else this.theme();
@@ -80,7 +89,6 @@ export class Inspector {
       h('input.nm', { value: multi ? '' : e.name ?? '', placeholder: 'Name it', 'aria-label': 'Name', onchange: (ev: Event) => setProps({ name: (ev.target as HTMLInputElement).value }) })));
     b.append(this.arrange(els, multi));
     if (!multi) b.append(this.geometry(e));
-    const texty = els.every((x) => x.k === 'text' || x.k === 'shape');
     if (els.some((x) => x.k === 'text') || (!multi && e.k === 'shape')) b.append(this.textSec(els));
     if (els.every((x) => x.k === 'shape' || x.k === 'text')) b.append(this.fillSec(els, e));
     if (!multi && e.k === 'image') b.append(this.imageSec(e));
@@ -89,7 +97,7 @@ export class Inspector {
     if (!multi && e.k === 'chart') b.append(this.chartSec(e));
     if (!multi && e.k === 'embed') b.append(sec('Web page', h('input.wide', { value: e.url ?? '', placeholder: 'https://…', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^https:\/\//i.test(v)) { toast('Use an https:// address.', 'err'); return; } setProps({ url: v }); } }), h('p.hint', 'Videos, maps and sites that allow embedding play inside the slide while presenting.')));
     if (!multi && e.k === 'media') b.append(this.mediaSec(e));
-    b.append(this.effects(els, texty));
+    b.append(this.effects());
     if (!multi && e.k !== 'embed' && e.k !== 'media') b.append(sec('Link', h('input.wide', { value: e.url ?? '', placeholder: 'https://… or #3 for slide 3', onchange: (ev: Event) => { const v = (ev.target as HTMLInputElement).value.trim(); if (v && !/^(https?:\/\/|mailto:|#\d+$)/i.test(v)) { toast('Links start with https://, mailto: or #slide number.', 'err'); return; } setProps({ url: v || undefined }); } }), h('p.hint', 'Click it while presenting to open it.')));
   }
   private arrange(els: El[], multi: boolean) {
@@ -136,7 +144,7 @@ export class Inspector {
       row('Vertical', seg([{ v: 't', label: 'Top' }, { v: 'm', label: 'Middle' }, { v: 'b', label: 'Bottom' }], e.va ?? 't', (v) => setProps({ va: v }))),
       h('label.chk', h('input', { type: 'checkbox', checked: !!e.auto, onchange: (ev: Event) => setProps({ auto: (ev.target as HTMLInputElement).checked }) }), 'Shrink text to fit the box'),
       h('label.chk', h('input', { type: 'checkbox', checked: !!e.caps, onchange: (ev: Event) => setProps({ caps: (ev.target as HTMLInputElement).checked }) }), 'ALL CAPS'),
-      h('div.sec', 'Text styles'), styles);
+      h('div.sec', 'Text styles'), styles, h('div.sec', 'Text effects'), panelBox(textFxPanel));
   }
   private fillSec(els: El[], e: El) {
     const shapeK = els.length === 1 && e.k === 'shape';
@@ -146,15 +154,7 @@ export class Inspector {
       e.stroke ? row('Line', seg([{ v: 'solid', label: '━' }, { v: 'dash', label: '╌' }, { v: 'dot', label: '┄' }], e.stroke.dash ?? 'solid', (v) => setProps({ stroke: { ...e.stroke!, dash: v } }))) : null,
       e.shape === 'round' || e.shape === 'rect' || e.k === 'text' ? slider('Corner radius', e.rad ?? (e.shape === 'round' ? 40 : 0), 0, 200, 1, (v) => setProps({ rad: v }, 'rad'), 'px') : null);
   }
-  private effects(els: El[], _t: boolean) {
-    const e = els[0]!;
-    const sh = (n: string, v: El['shadow']) => h('button.chip', { onclick: () => setProps({ shadow: v }) }, n);
-    return sec('Effects', slider('Opacity', Math.round((e.op ?? 1) * 100), 0, 100, 1, (v) => setProps({ op: v / 100 }, 'op'), '%'),
-      h('div.chips', sh('No shadow', null), sh('Soft', { x: 0, y: 10, b: 24, c: 'rgba(0,0,0,.35)' }), sh('Hard', { x: 8, y: 8, b: 0, c: '#1f1b3a' }), sh('Lift', { x: 0, y: 24, b: 40, c: 'rgba(0,0,0,.45)' }),
-        h('button.chip', { onclick: () => setProps({ glow: e.glow ? undefined : 'th:a2' }) }, e.glow ? 'Glow off' : 'Glow on')),
-      e.glow ? colorBtn('Glow colour', e.glow, (c) => setProps({ glow: c })) : null,
-      slider('Blur', e.blur ?? 0, 0, 30, 1, (v) => setProps({ blur: v }, 'blur'), 'px'));
-  }
+  private effects(): HTMLElement { return sec('Blur, opacity and effects', panelBox((a) => [...opacityPanel(a), ...blurPanel(a), ...effectsPanel(a)])); }
   private mediaSec(e: El) {
     const p = e.play ?? {}, opt = (k: 'auto' | 'loop' | 'all' | 'hide', label: string) => h('label.chk', h('input', { type: 'checkbox', checked: !!p[k], onchange: (ev: Event) => setProps({ play: { ...(e.play ?? {}), [k]: (ev.target as HTMLInputElement).checked || undefined } }) }), label);
     const m = h(e.vid ? 'video' : 'audio', { src: mediaBlobUrl(e.src), controls: true, preload: 'metadata', style: { width: '100%', borderRadius: '8px' } }) as HTMLElement;
@@ -162,18 +162,12 @@ export class Inspector {
       slider('Loudness', Math.round((p.vol ?? 1) * 100), 0, 100, 5, (v) => setProps({ play: { ...(e.play ?? {}), vol: v / 100 } }, 'vol'), '%'), h('p.hint', 'Without Start by itself, click it while presenting to play or pause.'));
   }
   private imageSec(e: El) {
-    const f = e.filter ?? {}; const set = (k: keyof ImageFilter, v: number) => { const nf = { ...(e.filter ?? {}), [k]: v }; setProps({ filter: nf }, 'flt' + k); };
-    const maskBtn = (k: ShapeKind | undefined, label: string) => h('button.chip' + (e.mask === k ? '.on' : ''), { onclick: () => setProps({ mask: k }) }, label);
-    const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (ev: Event) => { const fl = (ev.target as HTMLInputElement).files?.[0]; if (fl) { try { const r = await readImage(fl); setProps({ src: r.src }); } catch (er) { toast((er as Error).message, 'err'); } } } });
-    return sec('Picture', h('div.btns', h('button.btn.sm', { onclick: () => file.click() }, 'Replace picture'), file, seg([{ v: 'cover', label: 'Fill' }, { v: 'contain', label: 'Fit' }, { v: 'fill', label: 'Stretch' }], e.fit ?? 'cover', (v) => setProps({ fit: v }))),
-      slider('Zoom', e.crop?.[0] ?? 1, 1, 4, 0.05, (v) => setProps({ crop: [v, e.crop?.[1] ?? 50, e.crop?.[2] ?? 50, 0] }, 'zoom')),
-      slider('Move left/right', e.crop?.[1] ?? 50, 0, 100, 1, (v) => setProps({ crop: [e.crop?.[0] ?? 1, v, e.crop?.[2] ?? 50, 0] }, 'cx')), slider('Move up/down', e.crop?.[2] ?? 50, 0, 100, 1, (v) => setProps({ crop: [e.crop?.[0] ?? 1, e.crop?.[1] ?? 50, v, 0] }, 'cy')),
-      h('div.sec', 'Crop to shape'), h('div.chips', maskBtn(undefined, 'None'), maskBtn('round', 'Rounded'), maskBtn('ellipse', 'Circle'), maskBtn('pill', 'Pill'), maskBtn('heart', 'Heart'), maskBtn('star', 'Star'), maskBtn('hexagon', 'Hexagon'), maskBtn('blob1', 'Blob'), maskBtn('cloud', 'Cloud'), maskBtn('burst', 'Burst')),
-      h('div.sec', 'Filters'),
-      h('div.chips', ...[['Normal', {}], ['Vivid', { sa: 150, co: 110 }], ['Warm', { se: 30, sa: 120, hu: -10 }], ['Cool', { hu: 15, sa: 110 }], ['B&W', { gr: 100 }], ['Fade', { co: 85, br: 110, sa: 80 }], ['Retro', { se: 60, co: 90 }], ['Dreamy', { bl: 1, br: 112, sa: 130 }], ['Invert', { inv: 100 }]].map(([n, v]) => h('button.chip', { onclick: () => setProps({ filter: v as ImageFilter }) }, n as string))),
-      slider('Brightness', f.br ?? 100, 20, 200, 1, (v) => set('br', v), '%'), slider('Contrast', f.co ?? 100, 20, 200, 1, (v) => set('co', v), '%'), slider('Saturation', f.sa ?? 100, 0, 300, 1, (v) => set('sa', v), '%'), slider('Hue', f.hu ?? 0, 0, 360, 1, (v) => set('hu', v), '°'),
+    const fold = (t: string, p: Panel, open = false) => { const d = h('details.lfold', { open }, h('summary', t)); const fill = () => { if (d.open && d.children.length < 2) d.append(panelBox(p)); }; d.addEventListener('toggle', () => { this.folds[t] = d.open; fill(); }); d.open = this.folds[t] ?? open; fill(); return d; };
+    return sec('Picture', h('div.btns', h('button.btn.sm', { onclick: swapPicture }, 'Replace picture'), h('button.btn.sm', { onclick: () => openElements({ swap: true }) }, 'From Elements')),
+      hasColors(e) ? fold('Colours', colorsPanel, true) : null, fold('Filters', filterPanel, true), fold('Adjust', adjustPanel), fold('Crop', cropPanel), fold('Cut-out shape', maskPanel),
       h('input.wide', { value: e.alt ?? '', placeholder: 'Describe the picture for screen readers', 'aria-label': 'Alt text', onchange: (ev: Event) => setProps({ alt: (ev.target as HTMLInputElement).value }) }));
   }
+  private folds: Record<string, boolean> = {};
   private illSec(e: El) {
     const loops = ['none', 'float', 'spin', 'pulse', 'beat', 'wiggle', 'bounce', 'fly'];
     return sec('Illustration', h('select', { onchange: (ev: Event) => setProps({ ill: (ev.target as HTMLSelectElement).value }) }, ...ILLUSTRATIONS.map((i) => h('option', { value: i.id, selected: e.ill === i.id }, i.name))),

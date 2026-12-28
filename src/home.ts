@@ -203,7 +203,7 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
   const showCat = (cat: string) => { curCat = cat; chips.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === cat)); drawGal(); };
   TPL_CATS.forEach((c) => chips.append(h('button.chip', { onclick: () => showCat(c) }, c)));
   let searchTimer = 0;
-  const search = h('input.tsearch', { type: 'search', placeholder: `Search ${TEMPLATES.length} templates — pitch, invoice, wedding, dashboard…`, 'aria-label': 'Search templates',
+  const search = h('input.tsearch', { type: 'search', placeholder: `Search ${TEMPLATES.length} templates: pitch, invoice, wedding, dashboard…`, 'aria-label': 'Search templates',
     oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim().toLowerCase();
       clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { query = v; drawGal(); }, 180); } });
   new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) mountBatch(); }, { rootMargin: '900px 0px' }).observe(sentinel);
@@ -237,7 +237,7 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
       h('div.heroart', h('div.floaty.a', '🚀'), h('div.floaty.b', '✨'), h('div.floaty.c', '💖'), h('div.mock', h('i'), h('i'), h('i'), h('b', 'Hello, world'))))),
     h('div.wrap', drop),
     h('section#recent.wrap', h('h2', 'Your decks'), recents),
-    h('section.wrap', h('h2', 'Start from a look'), h('p.hint', `${TEMPLATES.length} unique templates, 7–8 designed pages each — professional, solid, Canva-style.`), catTeaser, featGal,
+    h('section.wrap', h('h2', 'Start from a look'), h('p.hint', `${TEMPLATES.length} templates of 7 to 8 pages each, no two alike.`), catTeaser, featGal,
       h('div.tmorewrap', h('button.btn.big', { onclick: () => showView('templates') }, `Browse all ${TEMPLATES.length} templates →`))),
     h('section.wrap.feat', h('h2', 'What you get'), h('div.fgrid', ...[['🎞️', 'Animations', '40 object effects, per-letter typing, emphasis loops, exits, and one-click preview.'], ['🌀', 'Transitions', 'Fade, cube, flip, heart wipe, glitch, morph and more, with direction and speed.'], ['🎨', 'Colour for everyone', '45 themes, 16 palettes, nine shades of any colour, gradients and moving backgrounds.'], ['🧩', '84 live illustrations', 'Rockets that flicker, suns that spin, hearts that beat, plus 67 shapes. They take your theme colours.'], ['📥', 'Open anything', 'PowerPoint, Google Slides (.pptx), PDF, pictures, Markdown, CSV.'], ['☁️', 'Your Google Drive', 'Saved as .meeslide in your own Drive. Only MeeBuilds can read them.'], ['🎤', 'Present like a pro', 'Laser, pen, highlighter, notes, timer, overview and a jump-to-slide key.'], ['📱', 'Works on a phone', 'Edit and present from your phone browser. Install it from the share menu.']].map(([e, t, d]) => h('div.fcard', h('span.fe', e), h('b', t), h('p', d))))),
   );
@@ -245,7 +245,7 @@ export function createHome(host: HTMLElement, themeBtn: () => HTMLElement, onOpe
     h('section.wrap.tplpage',
       h('button.btn.backbtn', { onclick: () => showView('home') }, '← Home'),
       h('h2.tpltitle', 'Templates'),
-      h('p.hint', `${TEMPLATES.length} unique templates, 7–8 designed pages each — professional, solid, Canva-style. Preview every slide and try themes before you open.`),
+      h('p.hint', `${TEMPLATES.length} templates of 7 to 8 pages each, no two alike. Preview every slide and try themes before you open.`),
       h('div.ttools', search), chips, countLine, gal, sentinel),
   );
   const footer = h('footer.foot', h('div.wrap', h('div.fapps', h('b', 'More MeeBuilds Applications'), ...MEE_APPS.filter((a) => a.id !== 'meeslide').map((a) => h('a', { href: a.url, rel: 'noopener' }, h('b', a.name), h('small', a.blurb)))), h('p.hint', `Made by `, h('a', { href: MAKER.url, rel: 'noopener' }, MAKER.name), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: 'mailto:meeslide@meeket.in' }, 'meeslide@meeket.in'), ' · ', h('a', { href: 'https://meeket.in', rel: 'noopener' }, 'meeket.in'))));

@@ -149,3 +149,6 @@
 @keyframes cxF { from { opacity: 0; } } @keyframes cxY { from { transform: scaleY(0); } } @keyframes cxX { from { transform: scaleX(0); } } @keyframes cxP { from { opacity: 0; transform: scale(0); } }
 @keyframes cxL { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } } @keyframes cxT { from { opacity: 0; transform: rotate(-120deg) scale(.5); } }
 @media (prefers-reduced-motion: reduce) { .ch * { animation: none !important; } }
+
+/* a phone: the buttons of the show share the width */
+@media (max-width: 640px) { .show .hud { left: 8px; right: 8px; transform: none; gap: 0; padding: 5px 6px; } .show.idle .hud { transform: translateY(20px); } .show .hud button { flex: 1 1 0; min-width: 0; padding: 0; } .show .hud .cnt { padding: 0 4px; min-width: 44px; } }

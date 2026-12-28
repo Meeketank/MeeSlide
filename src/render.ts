@@ -65,6 +65,7 @@ export function buildText(e: El, t: Theme): HTMLElement {
   if (e.tgrad) tx.style.cssText += `background:linear-gradient(90deg,${e.tgrad.map((c) => col(c, t)).join(',')});-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;`;
   if (e.tstroke) tx.style.cssText += `-webkit-text-stroke:${e.tstroke.w}px ${col(e.tstroke.c, t)};paint-order:stroke fill;`;
   if (e.tshadow) tx.style.textShadow = `${e.tshadow.x}px ${e.tshadow.y}px ${e.tshadow.b}px ${col(e.tshadow.c, t)}`;
+  if (e.tfx) tx.style.cssText += textFx(e, t);
   if (e.tdir) tx.style.cssText += `writing-mode:vertical-rl;height:100%;width:auto;max-width:100%;${e.tdir === 'up' ? 'transform:rotate(180deg);' : ''}`;
   for (const p of e.paras ?? [{ runs: [{ t: '' }] }]) {
     const d = document.createElement('div'); d.className = 'p';
@@ -104,6 +105,57 @@ export async function fitScales(s: Slide, deck: Deck): Promise<Map<string, numbe
     for (const e of s.els) if (e.k === 'text' && e.auto) { const n = root.querySelector<HTMLElement>(`[data-id="${e.id}"]`); if (!n) continue; fitText(n, e); const z = Number(n.querySelector<HTMLElement>('.tx')?.style.zoom || 1); if (z < 1) out.set(e.id, z); }
   } finally { host.remove(); }
   return out;
+}
+
+const cut = (v: number) => Math.max(0, Math.min(1, v)).toFixed(3);
+/** The adjustments plain CSS filters cannot do, as the inside of an SVG filter. */
+export function filterSvg(f: ImageFilter | undefined, t: Theme): string {
+  if (!f) return ''; const o: string[] = [];
+  if (f.sh || f.hi) { const s = (f.sh ?? 0) / 100, g = (f.hi ?? 0) / 100, v = [cut(s > 0 ? s * 0.08 : 0), cut(0.25 + s * 0.14), cut(0.5 + (s + g) * 0.04), cut(0.75 + g * 0.14), cut(1 + (g < 0 ? g * 0.18 : 0))].join(' '); o.push(`<feComponentTransfer>${['R', 'G', 'B'].map((c) => `<feFunc${c} type="table" tableValues="${v}"/>`).join('')}</feComponentTransfer>`); }
+  if (f.wa || f.ti) { const w = (f.wa ?? 0) / 100, g = (f.ti ?? 0) / 100; o.push(`<feColorMatrix values="${(1 + w * 0.22 + g * 0.06).toFixed(3)} 0 0 0 0 0 ${(1 + w * 0.03 - g * 0.16).toFixed(3)} 0 0 0 0 0 ${(1 - w * 0.26 + g * 0.06).toFixed(3)} 0 0 0 0 0 1 0"/>`); }
+  if (f.sp) { const a = f.sp / 100; o.push(`<feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 ${-a} 0 ${-a} ${1 + 4 * a} ${-a} 0 ${-a} 0"/>`); }
+  if (f.duo) { const [a, b] = f.duo.map((c) => { const x = col(c, t); return /^#[0-9a-f]{6}/i.test(x) ? [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255) : [0, 0, 0]; }) as [number[], number[]]; o.push(`<feColorMatrix values=".2126 .7152 .0722 0 0 .2126 .7152 .0722 0 0 .2126 .7152 .0722 0 0 0 0 0 1 0"/><feComponentTransfer>${['R', 'G', 'B'].map((c, i) => `<feFunc${c} type="table" tableValues="${a[i]!.toFixed(3)} ${b[i]!.toFixed(3)}"/>`).join('')}</feComponentTransfer>`); }
+  return o.join('');
+}
+/** Puts all of a picture's adjustments on `img`. The SVG filter sits beside it, so it travels with the slide into exports. */
+export function adjust(img: HTMLElement, f: ImageFilter | undefined, t: Theme, host: HTMLElement) {
+  const svg = filterSvg(f, t); let css = filterCss(f);
+  if (svg) { const id = 'pf' + ++gid, d = document.createElement('div'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden'; d.innerHTML = `<svg xmlns="${NS}" width="0" height="0"><filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">${svg}</filter></svg>`; host.append(d); css = `url(#${id}) ${css}`; }
+  img.style.filter = css.trim();
+}
+
+/** The text of a vector picture, or nothing for photos. */
+export function svgOf(src: string | undefined): string {
+  const m = /^data:image\/svg\+xml[^,]*?(;base64)?,(.*)$/s.exec(mediaUrl(src)); if (!m) return '';
+  try { return m[1] ? new TextDecoder().decode(Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0))) : decodeURIComponent(m[2]!); } catch { return ''; }
+}
+const PAINTED = /((?:fill|stroke|stop-color|flood-color)\s*(?:=\s*["']|:)\s*)(#[0-9a-f]{3}(?:[0-9a-f]{3})?)(?![0-9a-f])/gi;
+const full = (c: string) => (c.length === 4 ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c).toLowerCase();
+/** The colours a vector picture is painted with, most used first. */
+export function svgColors(svg: string): string[] { const n = new Map<string, number>(); for (const m of svg.matchAll(PAINTED)) { const c = full(m[2]!); n.set(c, (n.get(c) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map((x) => x[0]); }
+export const recolor = (svg: string, map: Record<string, string>) => svg.replace(PAINTED, (all, pre: string, c: string) => { const to = map[full(c)]; return to ? pre + to : all; });
+const tinted = new Map<string, string>();
+/** Address of an element's picture, with its own colours put in. */
+export function picUrl(e: El, t: Theme): string {
+  if (!e.cmap || !Object.keys(e.cmap).length) return mediaUrl(e.src);
+  const map = Object.fromEntries(Object.entries(e.cmap).map(([k, v]) => [k, col(v, t)])), key = e.src + JSON.stringify(map); let u = tinted.get(key); if (u) return u;
+  const svg = svgOf(e.src); if (!svg) return mediaUrl(e.src);
+  u = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(recolor(svg, map)); if (tinted.size > 60) tinted.clear(); tinted.set(key, u); return u;
+}
+
+/** Lettering effects. Sizes are in em, so they grow with the text. */
+export function textFx(e: El, t: Theme): string {
+  const c = col(e.tfxc ?? 'th:a2', t), ink = col(e.color ?? 'th:text', t), hollow = `-webkit-text-fill-color:transparent;-webkit-text-stroke:.028em ${ink};`;
+  switch (e.tfx) {
+    case 'lift': return 'text-shadow:0 .05em .16em rgba(0,0,0,.5);';
+    case 'hollow': return hollow;
+    case 'splice': return `${hollow}text-shadow:.055em .055em 0 ${c};`;
+    case 'echo': return `text-shadow:.05em .05em 0 color-mix(in srgb,${c} 55%,transparent),.1em .1em 0 color-mix(in srgb,${c} 25%,transparent);`;
+    case 'glitch': return 'text-shadow:-.035em -.015em 0 #00e5ff,.035em .015em 0 #ff2bd6;';
+    case 'neon': return `text-shadow:0 0 .04em #fff,0 0 .14em ${c},0 0 .32em ${c},0 0 .6em ${c};`;
+    case 'block': return `text-shadow:${Array.from({ length: 8 }, (_, i) => `${((i + 1) * 0.011).toFixed(3)}em ${((i + 1) * 0.011).toFixed(3)}em 0 ${c}`).join(',')};`;
+    default: return '';
+  }
 }
 
 export function filterCss(f: ImageFilter | undefined) {
@@ -174,8 +226,8 @@ export function renderEl(e: El, deck: Deck, still = false): HTMLElement {
   const n = document.createElement('div'); n.className = 'in'; w.append(n);
   const fl: string[] = [];
   if (e.op !== undefined && e.op < 1) n.style.opacity = String(e.op);
-  if (e.shadow && e.k !== 'text') fl.push(`drop-shadow(${e.shadow.x}px ${e.shadow.y}px ${e.shadow.b}px ${col(e.shadow.c, t)})`);
-  if (e.glow) fl.push(`drop-shadow(0 0 ${12}px ${col(e.glow, t)}) drop-shadow(0 0 28px ${col(e.glow, t)})`);
+  if (e.shadow && (e.k !== 'text' || !e.fill)) fl.push(`drop-shadow(${e.shadow.x}px ${e.shadow.y}px ${e.shadow.b}px ${col(e.shadow.c, t)})`);
+  if (e.glow) { const g = e.gsize ?? 12; fl.push(`drop-shadow(0 0 ${g}px ${col(e.glow, t)}) drop-shadow(0 0 ${Math.round(g * 2.3)}px ${col(e.glow, t)})`); }
   if (e.blur) fl.push(`blur(${e.blur}px)`);
   if (fl.length) n.style.filter = fl.join(' ');
   if (e.k === 'text') {
@@ -192,10 +244,12 @@ export function renderEl(e: El, deck: Deck, still = false): HTMLElement {
       box.append(buildText(e, t)); n.append(box);
     }
   } else if (e.k === 'image') {
-    const img = document.createElement('img'); img.src = mediaUrl(e.src); img.alt = e.alt ?? ''; img.draggable = false; img.decoding = 'async';
-    const z = e.crop?.[0] ?? 1;
-    img.style.cssText = `object-fit:${e.fit ?? 'cover'};object-position:${e.crop?.[1] ?? 50}% ${e.crop?.[2] ?? 50}%;${z !== 1 ? `transform:scale(${z});` : ''}filter:${filterCss(e.filter)}`;
+    const img = document.createElement('img'); img.src = picUrl(e, t); img.alt = e.alt ?? ''; img.draggable = false; img.decoding = 'async';
+    const f = e.filter, soft = f?.bl ?? 0, z = (e.crop?.[0] ?? 1) * (soft && (e.fit ?? 'cover') !== 'contain' ? 1 + (soft * 3) / Math.max(40, Math.min(e.w, e.h)) : 1); // a blurred picture is drawn a little bigger, so its edges stay full
+    img.style.cssText = `object-fit:${e.fit ?? 'cover'};object-position:${e.crop?.[1] ?? 50}% ${e.crop?.[2] ?? 50}%;${z !== 1 ? `transform:scale(${z});` : ''}`; adjust(img, f, t, n);
     n.append(img); n.classList.add('clip');
+    if (soft && f?.fo) { const top = img.cloneNode() as HTMLElement, at = `${f.fx ?? 50}% ${f.fy ?? 50}%`; adjust(top, { ...f, bl: 0 }, t, n); const m = `radial-gradient(circle farthest-side at ${at},#000 ${f.fo * 0.7}%,transparent ${f.fo * 1.25}%)`; top.style.position = 'absolute'; top.style.inset = '0'; top.style.setProperty('-webkit-mask-image', m); top.style.setProperty('mask-image', m); n.append(top); }
+    if (f?.vg) { const v = document.createElement('div'); v.style.cssText = `position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent ${70 - f.vg * 0.35}%,rgba(0,0,0,${(f.vg / 100) * 0.85}) 125%)`; n.append(v); }
     const m = e.mask;
     if (m === 'ellipse') n.style.borderRadius = '50%';
     else if (m === 'round') n.style.borderRadius = (e.rad ?? 24) + 'px';

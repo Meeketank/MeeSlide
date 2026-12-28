@@ -2,3 +2,4 @@ node_modules
 dist
 public/player.js
 .DS_Store
+public/art

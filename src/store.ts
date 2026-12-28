@@ -27,6 +27,10 @@ export function openDeck(d: Deck) {
     if (e.ls && e.ls >= 1) e.ls = emSpacing(e.ls, e.size ?? 32);
     e.paras?.forEach((p) => p.runs.forEach((r) => { if (r.z && r.z < 2) r.z = Math.round(r.z * (e.size ?? 32)); }));
   }
+  for (const s of d.slides) { // and from templates that gave animation times in seconds, so nothing was seen to move
+    if (s.tr.dur && s.tr.dur < 20) s.tr.dur = Math.round(s.tr.dur * 1000);
+    s.anims.forEach((a, i) => { if (a.dur >= 20) return; a.dur = Math.round(a.dur * 1000); a.delay = Math.round(a.delay * 1000); if (i && a.trig === 'after') { a.trig = 'with'; a.delay = 90; } });
+  }
   S.deck = d; S.cur = 0; S.sel = []; past = []; future = []; S.dirty = false; lastKey = ''; prev = snap();
   emit('deck'); emit('slide'); emit('sel'); emit('change');
 }

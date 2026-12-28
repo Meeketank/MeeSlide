@@ -20,6 +20,7 @@ export type Chart = { kind: ChartKind; labels: string[]; series: { name: string;
   look?: 'solid' | 'gradient' | 'soft'; smooth?: boolean; round?: boolean; vary?: boolean; grid?: boolean; pre?: string; suf?: string; still?: boolean };
 export type Table = { rows: string[][]; hdr: boolean; band: boolean; hc: string; hf: string; bc: string; bf: string; line: string; size: number; font?: string; widths?: number[] };
 
+export type TextFx = 'lift' | 'hollow' | 'splice' | 'echo' | 'glitch' | 'neon' | 'block';
 export type Kind = 'text' | 'shape' | 'image' | 'ill' | 'table' | 'chart' | 'embed' | 'media';
 export interface El {
   id: string;
@@ -31,7 +32,7 @@ export interface El {
   fill?: Paint;
   stroke?: Stroke;
   shadow?: Shadow;
-  glow?: string;
+  glow?: string; gsize?: number;
   blur?: number;
   rad?: number;
   shape?: ShapeKind;
@@ -41,8 +42,10 @@ export interface El {
   tstroke?: { c: string; w: number } | null;
   tshadow?: Shadow;
   caps?: boolean;
+  tfx?: TextFx; tfxc?: string;   // ready-made lettering effect and its colour
   tdir?: 'down' | 'up';        // sideways text: reads top to bottom, or bottom to top
   src?: string; fit?: 'cover' | 'contain' | 'fill'; crop?: [number, number, number, number]; filter?: ImageFilter; mask?: ShapeKind; alt?: string;
+  cmap?: Record<string, string>; // for vector pictures: colours in the file and what to show instead
   ill?: string; ills?: string; c1?: string; c2?: string; c3?: string; loop?: string;
   table?: Table;
   chart?: Chart;
@@ -50,7 +53,9 @@ export interface El {
   vid?: boolean; poster?: string; play?: { auto?: boolean; loop?: boolean; all?: boolean; hide?: boolean; vol?: number }; // k 'media': a video or sound file in src
   mk?: string;                 // morph key: elements with the same key on two slides glide between them
 }
-export type ImageFilter = { br?: number; co?: number; sa?: number; bl?: number; gr?: number; hu?: number; se?: number; inv?: number };
+/** Percentages where 100 is untouched (br, co, sa), -100 to 100 where 0 is untouched (wa warmth, ti tint, hi highlights, sh shadows), the rest from 0.
+ * duo: dark and light colour of a two-colour picture. fo: keep a round spot of this size (% of the picture) sharp at fx, fy and blur the rest. */
+export type ImageFilter = { br?: number; co?: number; sa?: number; bl?: number; gr?: number; hu?: number; se?: number; inv?: number; wa?: number; ti?: number; hi?: number; sh?: number; vg?: number; sp?: number; duo?: [string, string]; fo?: number; fx?: number; fy?: number };
 
 export type FxId = string;
 export interface Anim { id: string; el: string; kind: 'in' | 'emph' | 'out'; fx: FxId; trig: 'click' | 'with' | 'after'; dur: number; delay: number; ease: string; by?: 'all' | 'word' | 'letter'; rep?: number }

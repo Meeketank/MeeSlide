@@ -3,7 +3,7 @@ import { h, ic, toast } from './dom';
 import { S, addSlide, baseline, canUndo, canRedo, commit, deleteSlide, dupSlideData, duplicateSlide, goSlide, moveSlide, on, openDeck, redo, saveNow, select, setMaster, undo } from './store';
 import { Canvas } from './canvas';
 import { Inspector } from './inspector';
-import { connectSelection, setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, applyLayout, readImage, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, setProps, toggleRun } from './actions';
+import { connectSelection, setParaProps, groupSelection, ungroupSelection, copyFormat, pasteFormat, findInDeck, applyLayout, addImageFile, addText, cutSelection, copySelection, deleteSelection, duplicateSelection, pasteClip, reorder, setProps, toggleRun } from './actions';
 import { slideFromLayout, deckFromOutline } from './layouts';
 import { TEMPLATES, deckFromTemplate } from './templates';
 import { THEMES } from './themes';
@@ -16,6 +16,8 @@ import { closePops, modal, popAt, popover } from './ui';
 import { menu, menuBox, type Item } from './ribbonkit';
 import { elementPng } from './io/raster';
 import { icon } from './icons';
+import { createQuickBar, swapPicture } from './quickbar';
+import { openElements } from './elements';
 import { linkDialog } from './review';
 import { openMenu, rightClick, textItems } from './rightclick';
 import { accountButton } from './account/ui';
@@ -85,7 +87,7 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
         items.push(h('div.ssec', { oncontextmenu: (e: MouseEvent) => openMenu(e, [{ icon: 'section', label: 'Rename section…', f: () => sectionDialog(i) }, { icon: 'normal', label: hidden ? 'Unfold' : 'Fold', on: false, f: () => { if (!folded.delete(s.id)) folded.add(s.id); drawList(); } }, { label: 'Fold all', f: () => { S.deck.slides.forEach((q) => { if (q.sec) folded.add(q.id); }); drawList(); } }, { label: 'Unfold all', f: () => { folded.clear(); drawList(); } }, '-', { icon: 'trash', label: 'Remove section, keep slides', f: () => { delete s.sec; folded.delete(s.id); commit(); } }]) }, h('button', { type: 'button', 'aria-expanded': String(!hidden), title: hidden ? 'Unfold' : 'Fold', onclick: () => { if (!folded.delete(s.id)) folded.add(s.id); drawList(); }, ondblclick: () => sectionDialog(i) }, icon('chev', 11), h('b', s.sec), h('small', String(count)))));
       }
       if (hidden) return;
-      const it = h('div.sitem' + (i === S.cur ? '.cur' : '') + (s.hide ? '.hid' : ''), { draggable: true, tabIndex: 0, role: 'button', 'aria-label': `Slide ${i + 1}${s.hide ? ', hidden' : ''}`, 'aria-current': i === S.cur ? 'true' : undefined,
+      const it = h('div.sitem' + (i === S.cur ? '.cur' : '') + (s.hide ? '.hid' : ''), { draggable: !matchMedia('(pointer: coarse)').matches, tabIndex: 0, role: 'button', 'aria-label': `Slide ${i + 1}${s.hide ? ', hidden' : ''}`, 'aria-current': i === S.cur ? 'true' : undefined,
         onclick: () => goSlide(i), ondblclick: () => { if (sorterOn()) toggleSorter(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') { goSlide(i); if (sorterOn()) toggleSorter(); } },
         oncontextmenu: (e: MouseEvent) => { e.preventDefault(); slideMenu(i, e.clientX, e.clientY); },
         ondragstart: (e: DragEvent) => { dragFrom = i; e.dataTransfer?.setData('text/plain', String(i)); it.classList.add('drag'); }, ondragend: () => { dragFrom = -1; it.classList.remove('drag'); document.querySelectorAll('.dropat').forEach((x) => x.classList.remove('dropat')); },
@@ -119,7 +121,6 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
   cv.onLink = () => undefined;
   // right-click on the slide
   const openPane = (t: Parameters<Inspector['go']>[0]) => { insp.go(t); root.classList.remove('no-pane'); root.classList.add('show-insp'); ribbon.sync(); };
-  const swapPicture = () => { const f = h('input', { type: 'file', accept: 'image/*', onchange: async () => { const x = f.files?.[0]; if (!x) return; try { setProps({ src: (await readImage(x)).src }); } catch (er) { toast((er as Error).message, 'err'); } } }); f.click(); };
   const savePicture = (el: El) => busy('Making the picture…', async () => { const p = await elementPng(el, S.deck, 2, 0); download(new Blob([p.data as BlobPart], { type: 'image/png' }), (el.name || 'picture').replace(/[^\w\- ]+/g, '') + '.png'); });
   cv.wrap.addEventListener('contextmenu', (e) => {
     const t = e.target as HTMLElement, x = e.clientX, y = e.clientY;
@@ -130,13 +131,16 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
       return;
     }
     e.preventDefault(); if (cv.editing) cv.stopEdit();
-    const node = (document.elementFromPoint(x, y) ?? t).closest<HTMLElement>('.sl-els:not(.sl-master) > .el'), id = node?.dataset.id;
+    const node = (t.isConnected ? t : document.elementFromPoint(x, y) ?? t).closest<HTMLElement>('.sl-els:not(.sl-master) > .el'), id = node?.dataset.id;
     if (id && !S.sel.includes(id)) select([id]); else if (!id) select([]);
+    slideContext(x, y);
+  });
+  function slideContext(x: number, y: number) {
     const el = S.els()[0], one = S.sel.length === 1, sub = (items: Item[]) => () => { popAt(x, y, menuBox(items)); };
     const own: Item[] = !el || !one ? [] : [
       ...((el.k === 'text' || el.k === 'shape') && !el.lock ? [{ icon: 'textbox', label: 'Edit text', sub: 'Enter', f: () => cv.startEdit(el.id) }] : []),
       ...(el.k === 'table' ? [{ icon: 'table', label: 'Edit cells…', f: () => tableDialog(el) }] : []), ...(el.k === 'chart' ? [{ icon: 'chart', label: 'Edit the chart…', f: () => chartEditor(el) }, { icon: 'chart', label: 'Other chart designs…', f: () => chartGallery(el) }] : []),
-      ...(el.k === 'image' ? [{ icon: 'picture', label: 'Change picture…', f: swapPicture }] : []),
+      ...(el.k === 'image' ? [{ icon: 'picture', label: 'Replace picture…', f: swapPicture }, { icon: 'art', label: 'Swap from Elements…', f: () => openElements({ swap: true }) }] : []),
       ...(el.k !== 'media' && el.k !== 'embed' ? [{ icon: 'picture', label: 'Save as picture', f: () => void savePicture(el) }] : []),
     ];
     popAt(x, y, menuBox(el ? [
@@ -145,10 +149,11 @@ export function createEditor(host: HTMLElement, goHome: () => void, setTheme: ()
       ...(own.length ? ['-' as const, ...own] : []), '-', { icon: 'front', label: 'Order and group…', f: sub(arrangeItems()) }, { icon: 'oleft', label: 'Line up…', f: sub(alignItems()) }, { icon: 'lock', label: el.lock ? 'Unlock' : 'Lock', f: () => setProps({ lock: !el.lock }) },
       '-', { icon: 'link', label: 'Link…', f: linkDialog }, { icon: 'sticker', label: 'Animate…', f: () => openPane('animate') }, { icon: 'options', label: 'Format…', f: () => openPane('design') },
     ] : [{ icon: 'paste', label: 'Paste', sub: 'Ctrl+V', f: () => void pasteAny() }, { icon: 'select', label: 'Select all', sub: 'Ctrl+A', off: !S.slide.els.length, f: () => select(S.slide.els.filter((o) => !o.hide).map((o) => o.id)) },
-      '-', { icon: 'textbox', label: 'Add a text box', f: () => { addText(); } }, { icon: 'picture', label: 'Add a picture…', f: () => fileInput.click() }, { icon: 'comment', label: 'Comment…', f: () => commentsDialog() },
+      '-', { icon: 'textbox', label: 'Add a text box', f: () => { addText(); } }, { icon: 'picture', label: 'Add a picture…', f: () => fileInput.click() }, { icon: 'art', label: 'Add from Elements…', f: () => openElements() }, { icon: 'comment', label: 'Comment…', f: () => commentsDialog() },
       '-', { icon: 'newslide', label: 'Layout…', f: () => { popAt(x, y, layoutGallery((lid) => applyLayout(lid))); } }, { icon: 'background', label: 'Format background…', f: () => openPane('slide') }, { icon: 'grid', label: 'Gridlines', on: cv.grid, f: () => { cv.grid = !cv.grid; cv.render(); ribbon.sync(); } },
       '-', { icon: 'fit', label: 'Fit to window', on: cv.zoom === 'fit', f: () => cv.setZoom('fit') }, { icon: 'fromhere', label: 'Present from here', sub: 'Shift+F5', f: () => present(S.cur) }]));
-  });
+  }
+  createQuickBar(main, stageHost, cv, { animate: () => openPane('animate'), format: () => openPane('design'), table: (e) => tableDialog(e), menuAt: (x, y) => { const n = cv.nodeOf(S.sel[0]!); if (n) slideContext(x, y); } });
   // right-click anywhere else in the editor
   const newAt = (at: number) => addSlide(slideFromLayout('content', S.deck), at);
   const toggles = (): Item[] => ['Show', { icon: 'normal', label: 'Ribbon', on: !ribbon.folded(), f: ribbon.fold }, { icon: 'slidespane', label: 'Slides', on: innerWidth > 900 ? slidesOn() : root.classList.contains('show-slides'), f: toggleSlides }, { icon: 'pane', label: 'Edit panel', on: paneOn(), f: togglePane }, { icon: 'notes', label: 'Notes', on: !notesBox.classList.contains('closed'), f: toggleNotes }];

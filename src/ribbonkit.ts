@@ -99,4 +99,4 @@ export function fit(panel: HTMLElement) {
   for (const g of [...order].reverse()) for (const lv of ['0', '1']) { const was = g.dataset.lv!; if (was <= lv || tiny(g) || (lv === '1' && (phone || !g.dataset.c))) continue; g.dataset.lv = lv; if (spare() >= 0) break; g.dataset.lv = was; }
   for (const g of gals) { const cw = Number(g.dataset.cell), min = Number(g.dataset.min); size(g, Math.max(min, Math.min(Number(g.dataset.max), min + Math.floor(spare() / cw)))); }
 }
-export const keepFitted = (panel: () => HTMLElement, host: HTMLElement) => { let w = 0; new ResizeObserver(() => { if (host.clientWidth === w) return; w = host.clientWidth; closePops(); fit(panel()); }).observe(host); void document.fonts?.ready.then(() => sleep(0)).then(() => fit(panel())); };
+export const keepFitted = (panel: () => HTMLElement, host: HTMLElement) => { let w = 0; new ResizeObserver(() => { if (!host.clientWidth || host.clientWidth === w) return; w = host.clientWidth; closePops(); fit(panel()); }).observe(host); void document.fonts?.ready.then(() => sleep(0)).then(() => fit(panel())); };
